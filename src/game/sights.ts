@@ -37,11 +37,11 @@ export const sights = [
     'Bellagio',
     '贝拉焦',
     '彩色旅馆沿码头排开，穿过拱廊，长石阶一路通往山坡上的钟楼。',
-    -55,
-    -110,
-    1.13,
-    38,
-    -66,
+    -52,
+    -171,
+    1.89,
+    25,
+    -201,
     73,
   ),
   spot(
@@ -89,11 +89,11 @@ export const sights = [
     'Isola Comacina',
     '奥苏乔',
     '沿岛岸绕行，林木间能看到圣若望教堂和石砌遗址。',
-    -276,
-    164,
+    -248,
+    86,
     2.45,
-    -210,
-    87,
+    -182,
+    9,
     36,
   ),
   spot(
@@ -138,6 +138,7 @@ export const sights = [
 ]
 
 export function reserved(x: number, z: number, extra = 0) {
+  if (x > -97 && x < 26 && z < -870 && z > -970) return true
   if (Math.abs(x - bridge.x) < 20 && Math.abs(z - bridge.z) < 156) return true
   return sights.some(
     (p) => p.clearing > 0 && (x - p.x) ** 2 + (z - p.z) ** 2 < (p.clearing + extra) ** 2,

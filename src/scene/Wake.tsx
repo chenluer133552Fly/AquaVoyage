@@ -18,6 +18,7 @@ function trail() {
     life: 0,
     limit: 0,
     x: 0,
+    y: 0,
     z: 0,
     vx: 0,
     vz: 0,
@@ -28,8 +29,8 @@ function trail() {
   let current = 0,
     births = 0,
     journey = 0,
-    lastX = 0,
-    lastZ = 0
+    lastX = boat.x,
+    lastZ = boat.z
   function update(dt: number) {
     const game = useSession.getState()
     if (game.journey !== journey) {
@@ -55,14 +56,21 @@ function trail() {
       current = (current + 1) % count
       const sign = rand() < 0.5 ? -1 : 1
       const splash = rand() < 0.4
-      const side = sign * (splash ? 1.04 : rand() * 0.97)
-      const back = (splash ? 1.8 * rand() : 2.35 + rand() * 0.52) * (boat.speed > 0 ? 1 : -1)
-      const out = sign * (0.24 + rand() * 1.5) * Math.min(speed / 6, 1)
-      p.x = boat.x + side * cos + back * sin + ((lastX - boat.x) * births) / total
-      p.z = boat.z - side * sin + back * cos + ((lastZ - boat.z) * births) / total
-      p.vx = out * cos + boat.speed * 0.14 * sin
-      p.vz = -out * sin + boat.speed * 0.14 * cos
+      const bow = splash && speed > 6 && boat.speed > 0 && rand() < 0.52
+      const side = sign * (bow ? 1.19 : splash ? 1.04 : rand() * 0.97)
+      const back = bow
+        ? -1.55 - rand() * 0.68
+        : (splash ? 1.8 * rand() : 2.35 + rand() * 0.52) * (boat.speed > 0 ? 1 : -1)
+      const out = sign * (bow ? 0.65 + rand() * 2.6 : 0.24 + rand() * 1.5) * Math.min(speed / 6, 1)
+      p.x = boat.x + side * cos + back * sin + (bow ? 0 : ((lastX - boat.x) * births) / total)
+      p.z = boat.z - side * sin + back * cos + (bow ? 0 : ((lastZ - boat.z) * births) / total)
+      p.vx = out * cos + (bow ? 0 : boat.speed * 0.14 * sin)
+      p.vz = -out * sin + (bow ? 0 : boat.speed * 0.14 * cos)
       p.jump = splash ? rand() * Math.min(3.6, speed * 0.36) : 0
+      if (bow) {
+        p.jump = 1.3 + Math.min(3.9, speed * 0.145) * rand()
+        p.y = 0.18 + rand() * Math.min(0.78, speed * 0.028)
+      } else p.y = 0
       p.life = p.limit = splash ? 0.55 + rand() * 0.55 : 1.7 + rand() * 2.65
       p.size = splash ? 0.02 + rand() * 0.048 : 0.23 + rand() * 0.61
     }
@@ -76,7 +84,7 @@ function trail() {
       const rise = Math.max(0, p.jump * a - 4.9 * a * a)
       p.x += p.vx * dt
       p.z += p.vz * dt
-      position.setXYZ(i, p.x, 0.039 + rise, p.z)
+      position.setXYZ(i, p.x, 0.039 + rise + p.y * Math.max(0, 1 - a * 3), p.z)
       info.setXY(i, p.size * (1 + 0.32 * a), Math.max(0, p.life / p.limit) * (p.jump ? 0.86 : 0.48))
     }
     position.needsUpdate = info.needsUpdate = true

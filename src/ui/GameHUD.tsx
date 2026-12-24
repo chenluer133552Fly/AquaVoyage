@@ -35,6 +35,7 @@ const bindings = [
   ['W / S', '前进 / 后退'],
   ['A / D', '左转 / 右转'],
   ['Shift', '按住加速'],
+  ['R', '沿湖巡航 / 接手驾驶'],
   ['Space', '减速'],
   ['鼠标拖动', '环顾四周，松开回正'],
   ['Q', '回望船尾 / 正视船头'],
@@ -176,7 +177,7 @@ function Menu() {
             <Play fill="currentColor" />
             继续航行
           </button>
-          <button className="outline" onClick={start}>
+          <button className="outline" onClick={() => start()}>
             <RotateCcw />
             重新开始
           </button>
@@ -198,7 +199,7 @@ function Menu() {
     <div className="cover">
       <div className="corner location">
         <MapPin />
-        贝拉焦
+        北湾码头
         <i />
         <Weather />
       </div>
@@ -219,15 +220,19 @@ function Menu() {
         </div>
       </div>
       <div className="start">
-        <button className="primary" onClick={start} disabled={!loaded}>
+        <button className="primary" onClick={() => start()} disabled={!loaded}>
           {loaded ? (
             <>
               <Play fill="currentColor" />
-              开始航行
+              自由驾驶
             </>
           ) : (
             '正在载入…'
           )}
+        </button>
+        <button className="outline tour-start" onClick={() => start(true)} disabled={!loaded}>
+          <Route />
+          沿湖巡航
         </button>
       </div>
       <button className="bottom-hint" onClick={() => guide(true)}>
@@ -255,11 +260,12 @@ function MapButton() {
   )
 }
 function region(x: number, z: number) {
-  if (z < -900) return '北部湖区'
+  if (Math.abs(x) < 110 && z < -815 && z > -1015) return '北湾码头'
+  if (z < -795) return '北部湖区'
   if (z > 260) return '南部湖区'
   if (x < -175) return '梅纳焦'
   if (x > 115) return '瓦伦纳'
-  return z < -310 ? '中央湖区' : '贝拉焦'
+  return z < -405 ? '北湾水道' : z < -245 ? '中央湖区' : '贝拉焦'
 }
 function clock(seconds: number) {
   return [seconds / 3600, (seconds / 60) % 60, seconds % 60]
@@ -273,17 +279,19 @@ function telemetry() {
   const state =
     boat.contact > 0
       ? '接近障碍'
-      : speed < 0.05
-        ? '静止'
-        : keys.has('Space')
-          ? '减速中'
-          : boat.speed < 0
-            ? '倒航中'
-            : keys.has('KeyW')
-              ? keys.has('ShiftLeft') || keys.has('ShiftRight')
-                ? '加速中'
-                : '航行中'
-              : '滑行中'
+      : boat.pilot
+        ? '巡航中'
+        : speed < 0.05
+          ? '静止'
+          : keys.has('Space')
+            ? '减速中'
+            : boat.speed < 0
+              ? '倒航中'
+              : keys.has('KeyW')
+                ? keys.has('ShiftLeft') || keys.has('ShiftRight')
+                  ? '加速中'
+                  : '航行中'
+                : '滑行中'
   return {
     area: local.close || local.range < 214 ? local.site.area : region(boat.x, boat.z),
     local,

@@ -1,57 +1,8 @@
-import { useSession } from '../game/session'
-import { useEffect, useMemo, useRef } from 'react'
-import { useLoader, useFrame } from '@react-three/fiber'
+import { useMemo, useEffect } from 'react'
 import * as THREE from 'three'
 import { shores, surface, random } from '../game/world'
-import { swell } from '../game/motion'
 import { undergrowth } from './Vegetation'
-
-const skyVS = `
-varying vec3 vRay;
-void main() {
-  vRay = position;
-  vec4 clip = projectionMatrix * vec4(mat3(viewMatrix) * position,1.);
-  gl_Position = clip.xyww;
-}`
-const skyFS = `
-uniform sampler2D panorama;
-uniform float clock;
-uniform float dusk;
-varying vec3 vRay;
-void main(){
-  vec3 dir = normalize(vRay);
-  float slope = dir.y / max(.001,length(dir.xz));
-  float phi = atan(dir.x, -dir.z);
-  float u = phi / 1.5707963 + .5;
-  float height = 1.+.19*sin(phi*3.)*smoothstep(.49,1.12,abs(phi))+.08*sin(11.*phi)*smoothstep(.61,.82,abs(phi));
-  float v = .051 + slope * 1.79 * height;
-  // Only the upper sky drifts. The rock silhouettes stay anchored.
-  u += sin(clock*.022) * .045 * smoothstep(.71,.98,v);
-  float t = abs(fract(u*.5)*2.-1.);
-  vec3 col = texture2D(panorama,vec2(1.-t,clamp(v,.051,1.))).rgb;
-  col = mix(col,vec3(.012,.175,.51),smoothstep(.85,1.4,v));
-  col += vec3(1.,.9,.74)*pow(max(0.,dot(dir,normalize(vec3(.58,.43,-1.)))),16.)*.15;
-  // Thin wind-driven cloud wisps above the band of the panorama.
-  vec2 air=dir.xz/max(.12,dir.y);
-  vec2 a=vec2(air.x*.38+clock*.004,air.y*.58);
-  vec3 cloud=texture2D(panorama,vec2(.5+.49*sin(a.x),.92+.077*sin(a.y+sin(a.x)))).rgb;
-  col+=vec3(.19,.18,.15)*smoothstep(.45,.92,cloud.r)*smoothstep(.94,1.6,v);
-  if(dusk>.01){
-    float lum=dot(col,vec3(.26,.61,.13));
-    float elevation=smoothstep(.10,.64,dir.y);
-    float sun=length(dir-normalize(vec3(.13,.215,-1.)));
-    vec3 amber=mix(vec3(1.32,.42,.121),vec3(.32,.22,.53),elevation);
-    vec3 rose=mix(vec3(.094,.074,.135),vec3(.13,.11,.36),elevation);
-    float skyMask=smoothstep(.38,.69,col.b+col.g*.31)*smoothstep(.08,.24,dir.y);
-    vec3 duskLand=col*vec3(.56,.24,.23)+lum*vec3(.34,.13,.085);
-    vec3 skyColor=mix(rose,amber,smoothstep(.08,.83,lum+.24*(1.-elevation)))+vec3(.36,.087,.014)*lum;
-    col=mix(duskLand,skyColor,skyMask);
-    col+=vec3(1.,.31,.035)*exp(-sun*7.8)*.92;
-    col+=vec3(1.,.83,.45)*((1.-smoothstep(.016,.017,sun))*2.2+exp(-sun*31.)*.55);
-  }
-  gl_FragColor = vec4(col,1.);
-  #include <colorspace_fragment>
-}`
+import { AlpineBasin } from './AlpineBasin'
 
 function terrain() {
   const pos: number[] = [],
@@ -94,7 +45,7 @@ function terrain() {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   geo.setIndex(indices)
   geo.computeVertexNormals()
-  const rock = new THREE.Color('#a69b8c'),
+  const rock = new THREE.Color('#888379'),
     cliffs = new THREE.Color('#68675c')
   const normal = geo.getAttribute('normal'),
     color = geo.getAttribute('color')
@@ -111,33 +62,12 @@ function terrain() {
 }
 
 export function Mountains() {
-  const texture = useLoader(THREE.TextureLoader, `${import.meta.env.BASE_URL}alps.png`)
-  texture.colorSpace = THREE.SRGBColorSpace
-  const uniforms = useMemo(
-    () => ({ panorama: { value: texture }, clock: { value: 0 }, dusk: { value: 0 } }),
-    [texture],
-  )
   const geo = useMemo(terrain, [])
   const brush = useMemo(undergrowth, [])
   useEffect(() => () => brush.dispose(), [brush])
-  const shader = useRef<THREE.ShaderMaterial>(null!)
-  useFrame(() => {
-    shader.current.uniforms.clock.value = swell.time
-    shader.current.uniforms.dusk.value = Number(useSession.getState().dusk)
-  }, -4)
   return (
     <>
-      <mesh frustumCulled={false} renderOrder={-3}>
-        <boxGeometry />
-        <shaderMaterial
-          ref={shader}
-          side={THREE.BackSide}
-          uniforms={uniforms}
-          vertexShader={skyVS}
-          fragmentShader={skyFS}
-          depthWrite={false}
-        />
-      </mesh>
+      <AlpineBasin />
       <mesh geometry={geo} castShadow receiveShadow>
         <meshLambertMaterial map={brush} vertexColors />
       </mesh>

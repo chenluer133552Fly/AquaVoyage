@@ -2,7 +2,10 @@
 
 **[在线游玩 AquaVoyage](https://chenluer133552fly.github.io/AquaVoyage/)**
 
-在开放式木船的中后排起航，左边是贝拉焦，右边是瓦伦纳。按 **M** 选择景点，沿箭头手动驾驶，或直接到达观景位。地图中的白色箭头表示船的位置与船头方向，金色虚线通往水上的观景位。列表显示直线距离，建议航程会算入绕行距离。
+坐在开放式木船中后排，从北湾码头出发。航道两侧的灯塔、浮标和帆船会从身旁经过。穿过湖心后，右前方的钟楼和红瓦屋顶逐渐靠近，沿岸能看见贝拉焦的酒店、拱廊和客船码头。
+
+- **自由驾驶**　按住 W 驶出码头。跟随小地图的金色虚线和屏幕上方的转向提示，也可以随时离开航线。靠近贝拉焦时拖动鼠标看右舷的酒店，驶过码头后右转进西湾。
+- **沿湖巡航**　船会沿同一条水路调节油门和方向，并在靠近景点时转头。操作 WASD 或空格即可接手。松开按键，在航线附近按 R 可继续巡航。
 
 ## 本地运行
 
@@ -13,6 +16,7 @@
 | W / S | 前进、后退。松开后随惯性滑行 |
 | A / D | 左转、右转。静止时也能缓慢调整船头 |
 | Shift + W / S | 加速，前进最高 120 km/h，倒航最高约 20 km/h |
+| R | 在沿湖航线附近开启巡航或接手驾驶 |
 | M | 打开或关闭景点地图。直达会停船，并保留原有里程和时间 |
 | T | 切换晴天和黄昏，也可点击左上角天气 |
 | V | 静音或打开环境声 |
@@ -25,7 +29,9 @@
 
 ## 游览线路
 
-初次游览可以从贝拉焦出发，驶向对岸渔港和山顶城堡，再沿西岸花园向南，绕到半岛的观景位。接近景点时会显示介绍，点击地名可收起或重看。分享下表中的链接可直接从该景点的船上开始。浏览器可能需要一次点击或按键才能开启声音。
+从北湾码头驶至贝拉焦，绕过科马奇纳岛西侧，再沿巴尔比亚内洛别墅的花园和半岛东岸驶向内索瀑布。全程约 1.83 公里，巡航约 2 分 48 秒。船在石桥前停稳后可以继续自由驾驶。
+
+按 **M** 查看全湖地图。白色箭头代表船和航向，青色线标出巡航路线。选择一个景点可查看金色虚线标出的建议水路。列表显示直线距离，建议航程包含绕行距离。选择「开始导航」可从当前位置手动驾驶前往，选择「直达观景位」可跳过航程。靠近景点会显示介绍，点击地名可收起或重看。分享下表中的链接可直接从该景点出发。浏览器可能需要一次点击或按键才能开启声音。
 
 | 船上观景位 | 设计与参考 |
 | --- | --- |
@@ -47,14 +53,15 @@
 - 湖水、发动机和鸟鸣由 Sound 生成，交叉淡化后作为本地循环音效播放。船速改变发动机音量和转速，靠岸时鸟声更清晰。暂停和切换到后台会停止播放。
 - 船长约 5.76 米。座位相机在水面上方约 1.62 米，位于船体原点后方 0.86 米。相机挂在船上，只能转头。水面反射使用独立离屏渲染，不会切换玩家视角。
 - `src/game/simulation.ts` 使用每秒 120 次的固定步长。输入事件和渲染帧按经过的真实时间同步，`src/game/world.ts` 同时提供渲染与碰撞所需的位置。
-- `src/scene` 中的近景包含三维山体、实例化植被和建筑、帆船及程序化材质。极远处山景与天空使用[生成的全景纹理](public/alps.png)，通过着色器环绕映射，云层缓慢移动。远景有重复，无法驶近其中的建筑。
+- `src/scene/AlpineBasin.tsx` 以湖区边缘为山脚，在世界坐标中构建三层山脊。山体按扇区裁剪，湖水反射同一片地形。云层在程序化天空中移动。
+- `src/game/itinerary.ts` 定义沿湖巡航的航点、限速和观景方向。巡航与手动驾驶共用船体运动与碰撞计算，航行过程中不切换观景位。
 - `src/ui/GameHUD.tsx` 显示操作提示与仪表。HUD 以每秒 10 次的频率读取航行数据。暂停时停止连续绘制。
 
 ## 验证
 
 | 命令 | 内容 |
 | --- | --- |
-| `npm test` | 驾驶、加速、制动、碰撞、观景位、双向航线、桥洞和观光船净空测试 |
+| `npm test` | 驾驶、加速、制动、碰撞、观景位、双向航线、桥洞、观光船净空、手动离港、整段巡航与接管测试 |
 | `npm run check` | TypeScript 类型检查 |
 | `npm run build` | 类型检查并生成静态站点到 `dist/` |
 | `npm run preview` | 用本地服务器查看生产构建 |
@@ -64,8 +71,6 @@
 
 推送到 `main` 后，[GitHub Actions](https://github.com/chenluer133552Fly/AquaVoyage/actions/workflows/pages.yml) 会先运行测试和生产构建。检查通过后，GitHub Pages 会发布 `dist/` 中的文件，游戏链接保持不变。
 
-## 远景素材记录
+## 旧版远景
 
-[public/alps.png](public/alps.png) 使用内置图像生成工具制作，原始提示词如下。
-
-> Use case: photorealistic-natural. Asset for original sailing simulator sky and distant terrain cylindrical texture. Create a beautiful high resolution ULTRAWIDE PANORAMIC PHOTOGRAPH, 3840x1280 (3:1). A majestic Italian Lake Como summer mountain skyline photographed from water level in the center of the lake on a clear luminous day. IMMACULATE EXPANSIVE BLUE SKY fills the upper half, deep saturated azure blue at very top graduating to light blue near the horizon. A few small airy white cumulus and wisps of cirrus framing the sides; lots of blue open space at upper center. Below that, dramatic tall craggy, rugged alpine peaks with patches of snow in the distant middle, behind successive layers of hazy blue mountains descending into a deep and expansive valley at center. On both flanks are beautiful steep, lush dark green forested mountains, sunlit rocky outcroppings and a sprinkling of tiny terracotta rooftops and ochre and peach stucco villas in small clusters near their base several kilometers distant. Warm summer sunshine from upper right, clear visibility with atmospheric perspective, realistic high detail, crisp, contrast, immersive cinematic travel photography, rich vibrant natural colors. Absolutely level waterline extremely close to BOTTOM edge, only a sliver of water at very bottom 4 percent. No nearby objects, no people, no sun disc, no boats, no foreground, no frames, no text, no watermark.
+[归档的全景图](docs/alps.png) 由内置图像生成工具制作，仅保留为旧版设计记录。游戏运行与生产构建均不再加载这张图。

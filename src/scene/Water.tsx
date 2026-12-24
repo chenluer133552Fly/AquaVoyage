@@ -121,9 +121,9 @@ void main(){
   col *= .88 + .28*smoothstep(-.06,.24,ray.y);
   if(dusk>.5){
     col=mix(body*vec3(.49,.25,.35),reflected*vec3(1.,.87,.89),fresnel);
-    col+=vec3(.23,.061,.021)*pow(max(0.,dot(normalize(ray.xz),normalize(vec2(.13,-1.)))),52.);
+    col+=vec3(.23,.061,.021)*pow(max(0.,dot(normalize(ray.xz),normalize(vec2(-.13,1.)))),52.);
   }
-  vec3 sun = normalize(mix(vec3(.52,.39,-1.),vec3(.13,.215,-1.),dusk));
+  vec3 sun = normalize(mix(vec3(-.51,.41,1.),vec3(-.13,.298,1.),dusk));
   float l = max(0.,dot(ray,sun));
   col += mix(vec3(1.,.96,.84),vec3(1.,.47,.12),dusk)*(pow(l,1370.)*4.65 + pow(l,219.)*.31);
   col = mix(col,mix(vec3(.112,.294,.46),vec3(.34,.137,.093),dusk),smoothstep(210.,1700.,d)*.68);

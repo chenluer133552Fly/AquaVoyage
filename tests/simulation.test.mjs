@@ -4,6 +4,9 @@ import { advance, freshVoyage, cruiseSpeed } from '../src/game/simulation.ts'
 import { shores, lanes, navigable } from '../src/game/world.ts'
 import { sights, bridge, direction, quays } from '../src/game/sights.ts'
 import { course, clearLine, vicinity } from '../src/game/navigation.ts'
+import { tour, togglePilot, scenicLook, helmError } from '../src/game/itinerary.ts'
+import { departure } from '../src/game/world.ts'
+const openLake = () => ({ ...freshVoyage(), x: 0, z: 0, heading: 0, leg: 0 })
 
 function run(v, fps, seconds, ...inputs) {
   const held = new Set(inputs)
@@ -23,7 +26,7 @@ test('1, 10, 30, 60 and 144 Hz follow the same curve and coast', () => {
 })
 test('throttle, boost, momentum, braking and reversal', () => {
   const v = run(freshVoyage(), 60, 5, 'KeyW')
-  assert.ok(v.z < 0 && v.speed < cruiseSpeed)
+  assert.ok(v.z > departure.z && v.speed < cruiseSpeed)
   run(v, 60, 4, 'KeyW', 'ShiftRight')
   const max = v.speed
   assert.ok(max > cruiseSpeed)
@@ -35,15 +38,15 @@ test('throttle, boost, momentum, braking and reversal', () => {
   assert.ok(v.speed < 0)
 })
 test('steering depends on speed and turns in both directions', () => {
-  const slow = run(freshVoyage(), 60, 2, 'KeyA')
-  const port = run(freshVoyage(), 60, 2, 'KeyA', 'KeyW')
-  const starboard = run(freshVoyage(), 60, 2, 'KeyD', 'KeyW')
+  const slow = run(openLake(), 60, 2, 'KeyA')
+  const port = run(openLake(), 60, 2, 'KeyA', 'KeyW')
+  const starboard = run(openLake(), 60, 2, 'KeyD', 'KeyW')
   assert.ok(port.heading > slow.heading && port.x < 0)
   assert.equal(port.heading, -starboard.heading)
   assert.equal(port.x, -starboard.x)
 })
 test('shore prevents penetration and allows reversing away', () => {
-  const v = freshVoyage()
+  const v = openLake()
   v.heading = Math.atan2(-shores[0].x, -shores[0].z)
   run(v, 60, 30, 'KeyW')
   assert.ok(v.contact > 0 && v.speed === 0)
@@ -53,14 +56,14 @@ test('shore prevents penetration and allows reversing away', () => {
 })
 
 test('central channel stays clear until reaching the northern limit', () => {
-  const v = run(freshVoyage(), 30, 190, 'KeyW', 'ShiftLeft')
+  const v = run({ ...openLake(), z: -1140 }, 30, 190, 'KeyW', 'ShiftLeft')
   assert.ok(v.z < -2300 && v.z >= -2370)
   assert.equal(v.speed, 0)
   assert.ok(v.contact > 0)
 })
 
 test('a moored vessel blocks forward travel', () => {
-  const v = freshVoyage()
+  const v = openLake()
   v.heading = -Math.atan2(48, 133)
   run(v, 30, 30, 'KeyW')
   assert.ok(v.contact > 0 && v.speed === 0)
@@ -92,7 +95,7 @@ test('all viewpoints are afloat and show the matching local guide', () => {
 })
 
 test('every pair of viewpoints and the starting point have a clear coastal route', () => {
-  for (const from of [{ x: 0, z: 0 }, ...sights.map((s) => s.view)]) {
+  for (const from of [departure, { x: 0, z: 0 }, ...sights.map((s) => s.view)]) {
     for (const site of sights) {
       if (from === site.view) continue
       const path = course(from, site.view)
@@ -123,4 +126,68 @@ test('excursion boats stay in open water with clearance for their hulls', () => 
         assert.ok(navigable(x + 13 * Math.cos((j * Math.PI) / 6), z + 13 * Math.sin((j * Math.PI) / 6)))
     }
   }
+})
+
+test('departing by hand brings Bellagio progressively closer without any waypoint jumps', () => {
+  const v = freshVoyage(),
+    town = sights.find((s) => s.id === 'bellagio')
+  const range = () => Math.hypot(town.x - v.x, town.z - v.z)
+  assert.ok(navigable(v.x, v.z) && range() > 700)
+  assert.ok(!navigable(v.x + 5, v.z))
+  run(v, 60, 6, 'KeyW')
+  assert.ok(range() < 700 && v.z > -877)
+  const d = range()
+  run(v, 60, 11, 'KeyW', 'ShiftLeft')
+  assert.ok(range() < d - 300)
+  run(v, 60, 10, 'KeyW', 'ShiftLeft')
+  assert.ok(range() < 85 && v.contact === 0)
+  assert.ok(Math.abs(v.distance - (v.z - departure.z)) < 1e-6)
+})
+
+test('continuous tour sails past town, around the island and peninsula to Nesso without collisions', () => {
+  const v = freshVoyage(),
+    noKeys = new Set(),
+    visited = new Set()
+  togglePilot(v)
+  let last = 1
+  for (let i = 0; i < 1800; i++) {
+    const { x, z, distance } = v
+    advance(v, noKeys, 0.1)
+    assert.equal(v.contact, 0)
+    assert.ok(v.leg >= last && v.leg <= last + 1)
+    last = v.leg
+    assert.ok(Math.hypot(x - v.x, z - v.z) < 2.2 && v.distance >= distance)
+    const landmark = tour[v.leg]?.look
+    if (landmark && Math.abs(scenicLook(v)) > 0.6) visited.add(landmark.id)
+  }
+  assert.deepEqual([...visited], ['bellagio', 'comacina', 'balbianello'])
+  assert.ok(Math.abs(helmError(v)) < 0.06, 'finish facing the Nesso waterfall')
+  assert.equal(v.leg, tour.length)
+  assert.equal(v.speed, 0)
+  assert.equal(v.pilot, false)
+  assert.ok(v.distance > 1750)
+  assert.ok(Math.hypot(v.x - tour.at(-1).x, v.z - tour.at(-1).z) < 7)
+  run(v, 60, 17, 'KeyS')
+  assert.equal(v.leg, 0, 'leave the arrival cue behind when returning to open water')
+})
+
+test('the helm cannot pull a distant boat back to the tour', () => {
+  const v = { ...freshVoyage(), x: 125, z: 5, leg: 0 }
+  assert.ok(navigable(v.x, v.z))
+  togglePilot(v)
+  run(v, 60, 3)
+  assert.ok(!v.pilot && v.distance === 0 && v.leg === 0)
+})
+
+test('manual steering takes over immediately from the assisted helm', () => {
+  const v = freshVoyage()
+  togglePilot(v)
+  run(v, 60, 17)
+  assert.equal(v.pilot, true)
+  run(v, 60, 0.5, 'KeyD')
+  assert.ok(!v.pilot && v.turn < 0)
+  togglePilot(v)
+  assert.equal(v.pilot, true)
+  run(v, 60, 1, 'Space')
+  assert.ok(!v.pilot && v.speed < 5)
 })

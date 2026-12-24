@@ -26,6 +26,7 @@ export function GameControls() {
         return
       }
       if (!e.repeat && e.code === 'KeyT') game.changeLight()
+      if (!e.repeat && e.code === 'KeyR') game.cruise()
       if (!e.repeat && e.code === 'KeyV') game.mute()
       if (e.code === 'Escape' || e.code === 'KeyP') {
         if (e.repeat) return

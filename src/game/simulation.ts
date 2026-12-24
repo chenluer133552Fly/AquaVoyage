@@ -1,10 +1,13 @@
-import { navigable, lanes } from './world.ts'
+import { navigable, lanes, departure } from './world.ts'
+import { helmError, pilotSpeed, progress, tour } from './itinerary.ts'
 
 export const driveKeys = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space']
 export const freshVoyage = () => ({
-  x: 0,
-  z: 0,
-  heading: 0,
+  ...departure,
+  leg: 1,
+  pilot: false,
+  pilotHint: '',
+  hintUntil: 0,
   speed: 0,
   turn: 0,
   engine: 0,
@@ -21,13 +24,23 @@ export const cruiseSpeed = 9,
   topSpeed = 120 / 3.6
 
 function step(v: Voyage, pressed: Set<string>, dt: number) {
-  const throttle = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'))
-  const steering = Number(pressed.has('KeyA')) - Number(pressed.has('KeyD'))
-  const brake = pressed.has('Space')
+  if (pressed.size || v.contact > 0) v.pilot = false
+  progress(v)
+  const error = v.pilot ? helmError(v) : 0
+  const commanded = v.pilot ? pilotSpeed(v, error) : 0
+  const throttle = v.pilot
+    ? Math.min(1, commanded / 12)
+    : Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'))
+  const steering = v.pilot
+    ? Math.max(-1, Math.min(1, error * 2.45 - v.turn * 0.64))
+    : Number(pressed.has('KeyA')) - Number(pressed.has('KeyD'))
+  const brake = pressed.has('Space') || (v.pilot && commanded === 0)
   const boost = pressed.has('ShiftLeft') || pressed.has('ShiftRight')
   const target = brake
     ? 0
-    : throttle * (throttle > 0 ? (boost ? topSpeed : cruiseSpeed) : boost ? 5.6 : 3.8)
+    : v.pilot
+      ? commanded
+      : throttle * (throttle > 0 ? (boost ? topSpeed : cruiseSpeed) : boost ? 5.6 : 3.8)
   const power = brake
     ? 2.05
     : throttle === 0
@@ -37,8 +50,9 @@ function step(v: Voyage, pressed: Set<string>, dt: number) {
         : boost && throttle > 0
           ? 0.68
           : 0.48
-  v.speed += (target - v.speed) * (1 - Math.exp(-power * dt))
+  v.speed += (target - v.speed) * (1 - Math.exp(-(v.pilot && !brake ? 1.12 : power) * dt))
   if (!target && Math.abs(v.speed) < 0.025) v.speed = 0
+  if (v.leg === tour.length && v.speed === 0 && Math.abs(error) < 0.055) v.pilot = false
   if (target === topSpeed && topSpeed - v.speed < 0.08) v.speed = topSpeed
   v.engine += ((brake ? 0 : throttle) - v.engine) * (1 - Math.exp(-3.3 * dt))
   const turnRate = steering * (0.17 + 0.46 * (1 - Math.exp(-Math.abs(v.speed) * 0.16)))

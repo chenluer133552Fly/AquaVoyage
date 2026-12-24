@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { direction, type Sight } from './sights'
 import { boat, keys, freshVoyage, advance } from './simulation'
+import { togglePilot } from './itinerary'
 
 let lastTick = 0
 // Account for the exact duration of each input, even when keydown and
@@ -12,6 +13,7 @@ export function synchronize() {
 }
 export function input(code: string, pressed: boolean) {
   synchronize()
+  if (pressed) boat.pilot = false
   if (pressed) keys.add(code)
   else keys.delete(code)
 }
@@ -30,7 +32,8 @@ interface Session {
   changeLight: () => void
   mute: () => void
   journey: number
-  start: () => void
+  start: (assisted?: boolean) => void
+  cruise: () => void
   visit: (site: Sight) => void
   pause: () => void
   resume: () => void
@@ -52,6 +55,9 @@ export const useSession = create<Session>((set, get) => ({
     }
   },
   navigate: (goal) => {
+    boat.pilot = false
+    boat.hintUntil = 0
+    if (goal) boat.leg = 0
     lastTick = performance.now()
     keys.clear()
     set({ phase: 'running', chart: null, goal })
@@ -68,16 +74,33 @@ export const useSession = create<Session>((set, get) => ({
     lastTick = performance.now()
     const { elapsed, distance } = boat
     Object.assign(boat, freshVoyage(), site.view, {
+      leg: 0,
       elapsed,
       distance,
       heading: direction(site.view, site),
     })
     set({ phase: 'running', help: false, chart: null, goal: undefined, journey: get().journey + 1 })
   },
-  start: () => {
+  cruise: () => {
+    synchronize()
+    if (get().phase !== 'running' || get().goal) return
+    boat.hintUntil = 0
+    if (!keys.size && !boat.contact) {
+      const wasPiloting = boat.pilot
+      togglePilot(boat)
+      if (boat.pilot || wasPiloting) return
+    }
+    boat.pilotHint = keys.size
+      ? '松开驾驶按键后再按 R'
+      : boat.contact
+        ? '先驶离障碍物'
+        : '驶近地图上的青色航线后再按 R'
+    boat.hintUntil = boat.elapsed + 3
+  },
+  start: (assisted = false) => {
     keys.clear()
     lastTick = performance.now()
-    Object.assign(boat, freshVoyage())
+    Object.assign(boat, freshVoyage(), { pilot: assisted })
     set({ phase: 'running', help: false, chart: null, goal: undefined, journey: get().journey + 1 })
   },
   pause: () => {

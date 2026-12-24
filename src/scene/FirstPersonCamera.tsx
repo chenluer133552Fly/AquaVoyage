@@ -2,6 +2,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Group, MathUtils, PerspectiveCamera } from 'three'
 import { useSession } from '../game/session'
+import { boat } from '../game/simulation'
+import { scenicLook } from '../game/itinerary'
 
 // A physical seat, not an orbit target. The head can rotate but never translate
 // relative to the hull, even when looking astern or down at the deck.
@@ -10,7 +12,7 @@ export function FirstPersonCamera() {
   const camera = useThree((s) => s.camera) as PerspectiveCamera
   const canvas = useThree((s) => s.gl.domElement)
   const size = useThree((s) => s.size)
-  const look = useRef({ yaw: 0, pitch: 0 })
+  const look = useRef({ yaw: 0, pitch: 0, dragging: false })
 
   useLayoutEffect(() => {
     const anchor = seat.current
@@ -35,6 +37,7 @@ export function FirstPersonCamera() {
     function start(e: PointerEvent) {
       if (e.button !== 0 || id !== undefined || useSession.getState().phase === 'paused') return
       id = e.pointerId
+      target.dragging = true
       x = e.clientX
       y = e.clientY
       canvas.setPointerCapture(id)
@@ -47,6 +50,7 @@ export function FirstPersonCamera() {
     function reset() {
       if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
       id = undefined
+      target.dragging = false
       target.yaw = target.pitch = 0
     }
     function end(e: PointerEvent) {
@@ -79,14 +83,18 @@ export function FirstPersonCamera() {
   useFrame((_, dt) => {
     const target = look.current
     const k = target.yaw || target.pitch ? 14 : 5.2
+    const guided = boat.pilot && !target.dragging && target.yaw === 0
+    const glance = guided ? scenicLook(boat) : 0
     camera.rotation.set(
       MathUtils.damp(
         camera.rotation.x,
-        target.pitch + (useSession.getState().phase === 'ready' ? 0.014 : -0.025),
+        target.pitch +
+          (useSession.getState().phase === 'ready' ? 0.014 : -0.025) +
+          Math.abs(glance) * 0.059,
         k,
         dt,
       ),
-      MathUtils.damp(camera.rotation.y, target.yaw, k, dt),
+      MathUtils.damp(camera.rotation.y, guided ? glance : target.yaw, guided ? 1.48 : k, dt),
       0,
       'YXZ',
     )

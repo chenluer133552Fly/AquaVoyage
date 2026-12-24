@@ -54,7 +54,7 @@ export function Daylight() {
   }, -0.5)
   return (
     <>
-      <fogExp2 attach="fog" args={[dusk ? '#d09789' : '#96bfe2', dusk ? 0.00089 : 0.00064]} />
+      <fogExp2 attach="fog" args={[dusk ? '#c58670' : '#84b3d5', dusk ? 0.00056 : 0.00039]} />
       <hemisphereLight
         color={dusk ? '#bfc8fa' : '#f2f8ff'}
         groundColor={dusk ? '#cc9275' : '#b8b4aa'}

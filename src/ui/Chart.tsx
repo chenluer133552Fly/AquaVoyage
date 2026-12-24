@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowUp, MapPin, Navigation, ShipWheel, X } from 'lucide-react'
 import { boat } from '../game/simulation'
 import { useSession } from '../game/session'
-import { shores, moorings } from '../game/world'
+import { shores, moorings, pierSections, lanes, marks } from '../game/world'
+import { tour, helmError } from '../game/itinerary'
 import { direction, distance, sights, type Sight, type Point } from '../game/sights'
 import { course, clearLine, length, vicinity } from '../game/navigation'
 import './chart.css'
@@ -11,7 +12,7 @@ const metric = (m: number) => (m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFi
 const number = (i: number) => String(i + 1).padStart(2, '0')
 function areaOfInterest() {
   const left = Math.min(-548, boat.x - 91),
-    top = Math.min(-679, boat.z - 91)
+    top = Math.min(-1015, boat.z - 91)
   return [left, top, Math.max(738, boat.x + 91) - left, Math.max(620, boat.z + 91) - top].join(' ')
 }
 
@@ -74,6 +75,13 @@ export function Chart() {
             {moorings.map((p) => (
               <circle key={p.x} cx={p.x} cy={p.z} r="10" fill="#80b6c5" />
             ))}
+            {pierSections.map(([l, r, b, f]) => (
+              <rect key={l} x={l} width={r - l} y={b} height={f - b} fill="#c8ba96" />
+            ))}
+            <polyline points={tourLine} stroke="#82e4db" strokeWidth="6" opacity=".74" fill="none" />
+            <text x="-389" y="-896" fill="#fff" fontSize="41">
+              北湾码头
+            </text>
             <polyline
               points={[boat, ...path].map((p) => p.x + ',' + p.z).join(' ')}
               fill="none"
@@ -203,11 +211,117 @@ function Introduction({ site }: { site: Sight }) {
     </button>
   )
 }
+const tourLine = tour.map((p) => p.x + ',' + p.z).join(' ')
+function Compass() {
+  const atlas = useSession((s) => s.atlas)
+  const x = boat.x,
+    z = boat.z
+  const rotation = (boat.heading * 180) / Math.PI
+  return (
+    <button className="coast-radar" onClick={atlas} title="打开景点地图" aria-label="实时航行小地图">
+      <svg viewBox="-190 -190 380 380" aria-hidden>
+        <g transform={`rotate(${rotation}) translate(${-x} ${-z})`}>
+          {shores.map((s, i) => (
+            <ellipse
+              key={i}
+              cx={s.x}
+              cy={s.z}
+              rx={s.rx}
+              ry={s.rz}
+              fill="#6c9982"
+              stroke="#bed4a7"
+              strokeWidth="2.4"
+            />
+          ))}
+          {pierSections.map(([l, r, b, f]) => (
+            <rect key={l} x={l} width={r - l} y={b} height={f - b} fill="#c8ba96" />
+          ))}
+          {moorings.map((p) => (
+            <circle key={p.x} cx={p.x} cy={p.z} r="5" fill="#fff" />
+          ))}
+          {marks.map(([x, z], i) => (
+            <circle key={i} cx={x} cy={z} r="5" fill={i % 2 ? '#ff7c5b' : '#72f5b5'} />
+          ))}
+          {lanes.map((lane, i) => (
+            <circle
+              key={i}
+              cx={lane.x + lane.rx * Math.cos(boat.ferries[i])}
+              cy={lane.z + lane.rz * Math.sin(boat.ferries[i])}
+              r="9"
+              fill="#fff"
+            />
+          ))}
+          {boat.leg > 0 && (
+            <polyline
+              points={tourLine}
+              stroke="#fbd18b"
+              strokeWidth="5"
+              strokeDasharray="11 7"
+              fill="none"
+            />
+          )}
+          {sights.map((s) => (
+            <circle
+              key={s.id}
+              cx={s.x}
+              cy={s.z}
+              r="10"
+              fill="#ffca76"
+              stroke="#294e4d"
+              strokeWidth="3"
+            />
+          ))}
+        </g>
+        <circle r="105" fill="none" stroke="#ffffff49" strokeWidth="1.5" strokeDasharray="8 7" />
+        <path d="M0 -28L16 19 0 11 -16 19Z" fill="white" stroke="#0b3848" strokeWidth="3" />
+      </svg>
+    </button>
+  )
+}
+function TourCue() {
+  const { cruise, atlas } = useSession()
+  const target = tour[boat.leg]
+  if (boat.elapsed < boat.hintUntil)
+    return (
+      <button className="guidance tour-cue" onClick={atlas}>
+        {boat.pilotHint}
+      </button>
+    )
+  if (!boat.leg) return null
+  if (!target)
+    return (
+      <button className="guidance tour-cue" onClick={atlas}>
+        抵达内索 · 探索其他湖区
+      </button>
+    )
+  return (
+    <div className="guidance tour-cue">
+      <ArrowUp style={{ transform: 'rotate(' + -helmError(boat) + 'rad)' }} />
+      {target.name}
+      <b>{metric(distance(boat, target))}</b>
+      <button onClick={cruise} title="切换辅助驾驶 · R">
+        <kbd>R</kbd>
+        {boat.pilot ? '接手驾驶' : '巡航'}
+      </button>
+      {!boat.pilot && (
+        <button
+          aria-label="隐藏沿湖路线"
+          onClick={() => {
+            boat.leg = 0
+          }}
+        >
+          <X />
+        </button>
+      )}
+    </div>
+  )
+}
 export function Navigator({ local }: { local: ReturnType<typeof vicinity> }) {
   const goal = useSession((s) => s.goal)
   return (
     <>
-      {goal && <Guidance key={goal.id} site={goal} />}
+      <Compass />
+      {goal ? <Guidance key={goal.id} site={goal} /> : <TourCue />}
       {local.close && <Introduction key={local.site.id} site={local.site} />}
     </>
   )
