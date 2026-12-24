@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { advance, freshVoyage, cruiseSpeed } from '../src/game/simulation.ts'
-import { shores } from '../src/game/world.ts'
+import { shores, lanes, navigable } from '../src/game/world.ts'
+import { sights, bridge, direction, quays } from '../src/game/sights.ts'
+import { course, clearLine, vicinity } from '../src/game/navigation.ts'
 
 function run(v, fps, seconds, ...inputs) {
   const held = new Set(inputs)
@@ -63,4 +65,62 @@ test('a moored vessel blocks forward travel', () => {
   run(v, 30, 30, 'KeyW')
   assert.ok(v.contact > 0 && v.speed === 0)
   assert.ok(Math.hypot(v.x - 48, v.z + 133) >= 10)
+})
+
+test('boost reaches 120 km/h and the boat can stop from full speed', () => {
+  const v = run(freshVoyage(), 60, 10, 'KeyW', 'ShiftLeft')
+  assert.ok(Math.abs(v.speed * 3.6 - 120) < 0.01)
+  run(v, 60, 4, 'Space')
+  assert.equal(v.speed, 0)
+})
+
+test('all viewpoints are afloat and show the matching local guide', () => {
+  assert.equal(sights.length, 8)
+  for (const site of sights) {
+    assert.ok(navigable(site.view.x, site.view.z), site.id)
+    const local = vicinity({ ...site.view, heading: direction(site.view, site) })
+    assert.equal(local.site.id, site.id)
+    assert.ok(local.close)
+    const quay = quays[site.id]
+    if (!quay) continue
+    const dock = quay[3] ?? 0,
+      front = quay[1] + (quay[3] === undefined ? 0 : 12)
+    const c = Math.cos(site.yaw),
+      s = Math.sin(site.yaw)
+    assert.equal(navigable(site.x + dock * c + front * s, site.z - dock * s + front * c), false, site.id)
+  }
+})
+
+test('every pair of viewpoints and the starting point have a clear coastal route', () => {
+  for (const from of [{ x: 0, z: 0 }, ...sights.map((s) => s.view)]) {
+    for (const site of sights) {
+      if (from === site.view) continue
+      const path = course(from, site.view)
+      assert.equal(path.at(-1), site.view)
+      path.forEach((p, i) => assert.ok(clearLine(i ? path[i - 1] : from, p), site.id))
+    }
+  }
+})
+
+test('a boat can go under the Lecco bridge but cannot cross a pier', () => {
+  for (const [offset, pass] of [
+    [0, true],
+    [bridge.span / 2, false],
+  ]) {
+    const v = { ...freshVoyage(), x: bridge.x - 60, z: bridge.z + offset, heading: -Math.PI / 2 }
+    run(v, 60, 4, 'KeyW', 'ShiftLeft')
+    assert.equal(v.x > bridge.x + 10, pass)
+    assert.equal(v.contact === 0, pass)
+  }
+})
+
+test('excursion boats stay in open water with clearance for their hulls', () => {
+  for (const lane of lanes) {
+    for (let i = 0; i < 360; i++) {
+      const x = lane.x + Math.cos((i * Math.PI) / 180) * lane.rx,
+        z = lane.z + Math.sin((i * Math.PI) / 180) * lane.rz
+      for (let j = 0; j < 12; j++)
+        assert.ok(navigable(x + 13 * Math.cos((j * Math.PI) / 6), z + 13 * Math.sin((j * Math.PI) / 6)))
+    }
+  }
 })

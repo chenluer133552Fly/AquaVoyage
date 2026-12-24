@@ -1,3 +1,6 @@
+import { reserved } from '../game/sights'
+import { useFrame } from '@react-three/fiber'
+import { boat } from '../game/simulation'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { random, shores, surface } from '../game/world'
@@ -39,6 +42,8 @@ function canopy(cypress: boolean) {
   return map
 }
 
+export const leafMaps = [canopy(false), canopy(true)]
+
 export function undergrowth() {
   const c = document.createElement('canvas')
   c.width = c.height = 512
@@ -73,7 +78,8 @@ function groves() {
     up = new THREE.Vector3(0, 1, 0)
   const scale = new THREE.Vector3(),
     p = new THREE.Vector3()
-  const textures = [canopy(false), canopy(true)]
+  const textures = leafMaps
+  const clusters: { tree: THREE.InstancedMesh; radius: number; x: number; z: number }[] = []
   const materials = textures.map(
     (map) => new THREE.MeshBasicMaterial({ map, alphaTest: 0.43, side: THREE.DoubleSide }),
   )
@@ -90,6 +96,7 @@ function groves() {
       const a = rand() * Math.PI * 2,
         r = garden ? 0.979 + rand() * 0.017 : Math.sqrt(rand()) * 0.98
       const { x, y, z } = surface(s, a, r)
+      if (reserved(x, z, -4)) continue
       const cypress = near && (r > 0.74 ? rand() < 0.4 : rand() < 0.075)
       const height = garden
         ? (2 + rand() * 4.5) * (cypress ? 1.88 : 1)
@@ -111,12 +118,15 @@ function groves() {
       }
     }
     trees.forEach((t) => {
-      if (!near) t.layers.set(1)
-      if (t.count) root.add(t)
+      if (t.count) {
+        clusters.push({ tree: t, radius: Math.max(s.rx, s.rz), x: s.x, z: s.z })
+        root.add(t)
+      }
     })
   }
   return {
     root,
+    clusters,
     dispose: () => {
       root.children.forEach((t) => (t as THREE.InstancedMesh).dispose())
       plane.dispose()
@@ -127,6 +137,14 @@ function groves() {
 }
 export function Vegetation() {
   const trees = useMemo(groves, [])
+  useFrame(() => {
+    for (const { tree, radius, x, z } of trees.clusters) {
+      const range = Math.hypot(boat.x - x, boat.z - z) - radius
+      // Keep only near groves in the mirror. Fog hides distant undergrowth.
+      tree.layers.set(range < 260 ? 0 : 1)
+      tree.visible = range < 2200
+    }
+  }, -3)
   useEffect(() => trees.dispose, [trees])
   return <primitive object={trees.root} />
 }

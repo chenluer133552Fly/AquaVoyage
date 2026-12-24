@@ -1,3 +1,4 @@
+import { reserved } from '../game/sights'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { random, shores, surface, type Shore } from '../game/world'
@@ -160,6 +161,7 @@ function village() {
   const tiles = ['#a34d32', '#bc5a3a', '#884534', '#ad4d30']
   function villa(s: Shore, a: number, r: number, w: number, h: number, style: number) {
     const { x, y, z } = surface(s, a, r)
+    if (reserved(x, z, w * 0.6)) return
     const yaw = Math.PI / 2 - a
     const d = w * 0.66
     const cx = Math.cos(yaw),
@@ -197,36 +199,6 @@ function village() {
       }
     }
   }
-  function tower(s: Shore, a: number, r: number, k: number) {
-    const { x, y, z } = surface(s, a, r)
-    const yaw = Math.PI / 2 - a
-    const part = (i: number, level: number, w: number, h: number, c: string) =>
-      add(i, x, y + level * k, z, w * k, h * k, w * k, yaw, c)
-    part(8, 8, 5.15, 19, '#e2b384')
-    part(8, 17.4, 5.76, 0.52, '#fff2d1')
-    part(7, 20.2, 5.22, 5.35, '#fff8ed')
-    part(8, 23, 5.93, 0.52, '#fff1c9')
-    part(8, 23.54, 5.46, 0.55, '#8f523e')
-    part(10, 27.6, 5.23, 7.9, '#654032')
-    part(8, 32, 0.14, 2.4, '#45382c')
-    add(8, x, y + 32.5 * k, z, 1.1 * k, 0.13 * k, 0.14 * k, yaw, '#45382c')
-    for (const u of [-2.51, 2.51])
-      for (const v of [-2.51, 2.51]) {
-        add(
-          8,
-          x + k * (u * Math.cos(yaw) + v * Math.sin(yaw)),
-          y + 8 * k,
-          z + k * (v * Math.cos(yaw) - u * Math.sin(yaw)),
-          0.46 * k,
-          18 * k,
-          0.46 * k,
-          yaw,
-          '#ffebc3',
-        )
-      }
-  }
-  tower(shores[0], 0.065, 0.834, 0.92)
-  tower(shores[1], 3.24, 0.814, 0.78)
   for (const [i, s] of shores.entries()) {
     if (i < 2) {
       const axis = i === 0 ? 0 : Math.PI
@@ -241,7 +213,7 @@ function village() {
       }
       for (let j = -3; j <= 3; j += 2)
         villa(s, axis + j * 0.31, 0.42, 15, 10 + rand() * 4, Math.floor(rand() * 7))
-    } else if (i !== 9) {
+    } else if (i < 9) {
       const axis = Math.atan2(-s.z, -s.x)
       for (let j = -19; j <= 19; j++) {
         if (rand() < 0.18) continue
@@ -262,6 +234,7 @@ function village() {
     for (let j = 0; j < n; j++) {
       const a = (j / n) * Math.PI * 2
       const { x, z } = surface(s, a, 1)
+      if (reserved(x, z)) continue
       const size = 1 + rand() * 2.5
       add(
         11,
@@ -280,6 +253,7 @@ function village() {
     if (!batch.length) return
     const mesh = new THREE.InstancedMesh(kinds[i], i < 8 ? stucco : solid, batch.length)
     if (i === 11) mesh.layers.set(1)
+    else mesh.castShadow = mesh.receiveShadow = true
     batch.forEach(({ matrix, c }, j) => {
       mesh.setMatrixAt(j, matrix)
       mesh.setColorAt(j, c)

@@ -37,7 +37,9 @@ function trail() {
       info.array.fill(0)
       info.needsUpdate = true
       journey = game.journey
-      lastX = lastZ = births = 0
+      lastX = boat.x
+      lastZ = boat.z
+      births = 0
     }
     if (game.phase !== 'running') return
     const sin = Math.sin(boat.heading),
@@ -45,7 +47,7 @@ function trail() {
       speed = Math.abs(boat.speed)
     // Emit along the travelled segment to keep the foam continuous on slower GPUs.
     const distance = Math.hypot(boat.x - lastX, boat.z - lastZ)
-    births += Math.min(distance, 14) * 92 * Math.min(1, speed * 0.6)
+    births += Math.min(distance, 14) * Math.min(92, 1360 / Math.max(1, speed)) * Math.min(1, speed * 0.6)
     const total = births
     while (births >= 1) {
       births--

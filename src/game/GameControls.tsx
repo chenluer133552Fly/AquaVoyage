@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { Group } from 'three'
 import { boat, driveKeys, keys } from './simulation'
 import { input, synchronize, useSession } from './session'
+import { sights } from './sights'
 import { FirstPersonCamera } from '../scene/FirstPersonCamera'
 import { Boat } from '../scene/Boat'
 import { swell, updateSwell } from './motion'
@@ -11,9 +12,21 @@ export function GameControls() {
   const vessel = useRef<Group>(null!)
   useEffect(() => {
     useSession.setState({ loaded: true })
+    const destination = sights.find((p) => location.hash === '#' + p.id)
+    if (destination) useSession.getState().visit(destination)
     function down(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const game = useSession.getState()
+      if (!e.repeat && e.code === 'KeyM') {
+        game.atlas()
+        return
+      }
+      if (game.chart) {
+        if (e.code === 'Escape') game.atlas()
+        return
+      }
+      if (!e.repeat && e.code === 'KeyT') game.changeLight()
+      if (!e.repeat && e.code === 'KeyV') game.mute()
       if (e.code === 'Escape' || e.code === 'KeyP') {
         if (e.repeat) return
         if (game.help) game.guide(false)

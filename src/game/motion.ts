@@ -17,5 +17,6 @@ export function updateSwell(dt: number) {
     0.017 * engine -
     0.009 * power +
     0.00086 * vibration
-  swell.roll = 0.007 * Math.sin(t * 1.08 + 0.09 * z) + 0.002 * Math.cos(chop) + turn * power * 0.16
+  swell.roll =
+    0.007 * Math.sin(t * 1.08 + 0.09 * z) + 0.002 * Math.cos(chop) + turn * Math.sqrt(power) * 0.15
 }

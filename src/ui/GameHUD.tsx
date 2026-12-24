@@ -4,6 +4,7 @@ import {
   Clock3,
   Keyboard,
   MapPin,
+  Map as ChartIcon,
   Maximize,
   Minimize,
   Mouse,
@@ -12,10 +13,15 @@ import {
   RotateCcw,
   Route,
   Sun,
+  Sunset,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react'
 import { boat, keys, topSpeed } from '../game/simulation'
 import { input, synchronize, useSession } from '../game/session'
+import { Chart, Navigator } from './Chart'
+import { vicinity } from '../game/navigation'
 import '@fontsource/marcellus/latin-400.css'
 import './hud.css'
 
@@ -33,6 +39,8 @@ const bindings = [
   ['鼠标拖动', '环顾四周，松开回正'],
   ['Q', '回望船尾 / 正视船头'],
   ['Esc / P', '暂停 / 继续'],
+  ['T / V', '晴天或黄昏 / 静音'],
+  ['M', '景点地图与导航'],
 ]
 
 function Crest() {
@@ -109,8 +117,35 @@ function Fullscreen() {
   )
 }
 
+function Weather() {
+  const { dusk, changeLight } = useSession()
+  return (
+    <button title="切换光照 · T" aria-label={dusk ? '切换晴天' : '切换黄昏'} onClick={changeLight}>
+      {dusk ? (
+        <>
+          <Sunset />
+          黄昏
+        </>
+      ) : (
+        <>
+          <Sun />
+          晴朗 24°C
+        </>
+      )}
+    </button>
+  )
+}
+function Sound() {
+  const { muted, mute } = useSession()
+  return (
+    <RoundButton label={muted ? '打开声音' : '静音'} click={mute}>
+      {muted ? <VolumeX /> : <Volume2 />}
+    </RoundButton>
+  )
+}
 function Menu() {
   const { phase, help, start, home, guide, resume, loaded } = useSession()
+  if (useSession((s) => s.chart)) return <Chart />
   if (help)
     return (
       <div className="overlay">
@@ -165,10 +200,10 @@ function Menu() {
         <MapPin />
         贝拉焦
         <i />
-        <Sun />
-        晴朗 24°C
+        <Weather />
       </div>
       <div className="corner actions">
+        <MapButton />
         <RoundButton label="操作指南" click={() => guide(true)}>
           <Keyboard />
         </RoundButton>
@@ -210,6 +245,15 @@ function Menu() {
   )
 }
 
+function MapButton() {
+  const atlas = useSession((s) => s.atlas)
+  return (
+    <button className="map-trigger" onClick={atlas} title="景点地图 · M" aria-label="景点地图">
+      <ChartIcon />
+      <span>景点地图</span>
+    </button>
+  )
+}
 function region(x: number, z: number) {
   if (z < -900) return '北部湖区'
   if (z > 260) return '南部湖区'
@@ -224,6 +268,7 @@ function clock(seconds: number) {
 }
 
 function telemetry() {
+  const local = vicinity(boat, useSession.getState().goal)
   const speed = Math.abs(boat.speed)
   const state =
     boat.contact > 0
@@ -240,7 +285,8 @@ function telemetry() {
                 : '航行中'
               : '滑行中'
   return {
-    area: region(boat.x, boat.z),
+    area: local.close || local.range < 214 ? local.site.area : region(boat.x, boat.z),
+    local,
     speed: (speed * 3.6).toFixed(1),
     ratio: speed / topSpeed,
     state,
@@ -271,8 +317,7 @@ function Dials() {
           <MapPin />
           {data.area}
           <i />
-          <Sun />
-          晴朗 24°C
+          <Weather />
         </div>
       </div>
       <div className="corner actions">
@@ -286,10 +331,13 @@ function Dials() {
             {data.time}
           </span>
         </div>
+        <MapButton />
+        <Sound />
         <RoundButton label="暂停" click={pause}>
           <Pause fill="currentColor" />
         </RoundButton>
       </div>
+      <Navigator local={data.local} />
       <div className="helm">
         {directions
           .concat([

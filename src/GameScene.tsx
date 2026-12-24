@@ -6,9 +6,12 @@ import { GameControls } from './game/GameControls'
 import { Wake } from './scene/Wake'
 import { Vegetation } from './scene/Vegetation'
 import { Buildings } from './scene/Buildings'
+import { Landmarks } from './scene/landmarks/Landmarks'
 import { Daylight } from './scene/Daylight'
 import { Sailboats } from './scene/Sailboats'
 import { GameHUD } from './ui/GameHUD'
+import { Ambience } from './game/Ambience'
+import { Ferries } from './scene/Ferries'
 import { useSession } from './game/session'
 
 export function GameScene() {
@@ -24,19 +27,21 @@ export function GameScene() {
         gl={{ antialias: true, powerPreference: 'high-performance', alpha: false }}
       >
         <color attach="background" args={['#95ccef']} />
-        <fogExp2 attach="fog" args={['#96bfe2', 0.00064]} />
         <Daylight />
         <Suspense fallback={null}>
           <Mountains />
           <Vegetation />
           <Buildings />
+          <Landmarks />
           <Sailboats />
+          <Ferries />
           <Water />
           <GameControls />
           <Wake />
         </Suspense>
       </Canvas>
       <GameHUD />
+      <Ambience />
     </main>
   )
 }
