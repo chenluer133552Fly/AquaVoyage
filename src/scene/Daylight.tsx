@@ -58,14 +58,14 @@ export function Daylight() {
       <hemisphereLight
         color={dusk ? '#bfc8fa' : '#f2f8ff'}
         groundColor={dusk ? '#cc9275' : '#b8b4aa'}
-        intensity={dusk ? 1.06 : 1.52}
+        intensity={dusk ? 1.06 : 1.82}
       />
       <primitive object={center} />
       <directionalLight
         ref={landscape}
         position={[235, 365, 120]}
         target={center}
-        intensity={dusk ? 1.41 : 1.62}
+        intensity={dusk ? 1.41 : 1.98}
         color={dusk ? '#ff9350' : '#ffedd1'}
         castShadow
         shadow-mapSize={[2048, 2048]}

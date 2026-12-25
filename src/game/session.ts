@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { direction, type Sight } from './sights'
 import { boat, keys, freshVoyage, advance } from './simulation'
-import { togglePilot } from './itinerary'
+import { routes, togglePilot, type RouteId } from './itinerary'
 
 let lastTick = 0
 // Account for the exact duration of each input, even when keydown and
@@ -32,6 +32,8 @@ interface Session {
   changeLight: () => void
   mute: () => void
   journey: number
+  route: RouteId
+  chooseRoute: (route: RouteId) => void
   start: (assisted?: boolean) => void
   cruise: () => void
   visit: (site: Sight) => void
@@ -69,17 +71,32 @@ export const useSession = create<Session>((set, get) => ({
   phase: 'ready',
   help: false,
   journey: 0,
+  route: 'west',
+  chooseRoute: (route) => {
+    if (get().phase !== 'ready') return
+    boat.route = route
+    set({ route })
+  },
   visit: (site) => {
     keys.clear()
     lastTick = performance.now()
     const { elapsed, distance } = boat
+    const route = routes.east.some((gate) => gate.look === site) ? 'east' : 'west'
     Object.assign(boat, freshVoyage(), site.view, {
+      route,
       leg: 0,
       elapsed,
       distance,
       heading: direction(site.view, site),
     })
-    set({ phase: 'running', help: false, chart: null, goal: undefined, journey: get().journey + 1 })
+    set({
+      route,
+      phase: 'running',
+      help: false,
+      chart: null,
+      goal: undefined,
+      journey: get().journey + 1,
+    })
   },
   cruise: () => {
     synchronize()
@@ -100,7 +117,7 @@ export const useSession = create<Session>((set, get) => ({
   start: (assisted = false) => {
     keys.clear()
     lastTick = performance.now()
-    Object.assign(boat, freshVoyage(), { pilot: assisted })
+    Object.assign(boat, freshVoyage(), { pilot: assisted, route: get().route })
     set({ phase: 'running', help: false, chart: null, goal: undefined, journey: get().journey + 1 })
   },
   pause: () => {
@@ -114,7 +131,7 @@ export const useSession = create<Session>((set, get) => ({
   },
   home: () => {
     keys.clear()
-    Object.assign(boat, freshVoyage())
+    Object.assign(boat, freshVoyage(), { route: get().route })
     set({ phase: 'ready', help: false, chart: null, goal: undefined, journey: get().journey + 1 })
   },
   guide: (help) => {

@@ -3,7 +3,7 @@ import { ArrowUp, MapPin, Navigation, ShipWheel, X } from 'lucide-react'
 import { boat } from '../game/simulation'
 import { useSession } from '../game/session'
 import { shores, moorings, pierSections, lanes, marks } from '../game/world'
-import { tour, helmError } from '../game/itinerary'
+import { routes, helmError } from '../game/itinerary'
 import { direction, distance, sights, type Sight, type Point } from '../game/sights'
 import { course, clearLine, length, vicinity } from '../game/navigation'
 import './chart.css'
@@ -78,7 +78,13 @@ export function Chart() {
             {pierSections.map(([l, r, b, f]) => (
               <rect key={l} x={l} width={r - l} y={b} height={f - b} fill="#c8ba96" />
             ))}
-            <polyline points={tourLine} stroke="#82e4db" strokeWidth="6" opacity=".74" fill="none" />
+            <polyline
+              points={tourLines[boat.route]}
+              stroke="#82e4db"
+              strokeWidth="6"
+              opacity=".74"
+              fill="none"
+            />
             <text x="-389" y="-896" fill="#fff" fontSize="41">
               北湾码头
             </text>
@@ -211,7 +217,8 @@ function Introduction({ site }: { site: Sight }) {
     </button>
   )
 }
-const tourLine = tour.map((p) => p.x + ',' + p.z).join(' ')
+const line = (tour: Point[]) => tour.map((p) => p.x + ',' + p.z).join(' ')
+const tourLines = { west: line(routes.west), east: line(routes.east) }
 function Compass() {
   const atlas = useSession((s) => s.atlas)
   const x = boat.x,
@@ -253,7 +260,7 @@ function Compass() {
           ))}
           {boat.leg > 0 && (
             <polyline
-              points={tourLine}
+              points={tourLines[boat.route]}
               stroke="#fbd18b"
               strokeWidth="5"
               strokeDasharray="11 7"
@@ -280,7 +287,7 @@ function Compass() {
 }
 function TourCue() {
   const { cruise, atlas } = useSession()
-  const target = tour[boat.leg]
+  const target = routes[boat.route][boat.leg]
   if (boat.elapsed < boat.hintUntil)
     return (
       <button className="guidance tour-cue" onClick={atlas}>
@@ -291,7 +298,7 @@ function TourCue() {
   if (!target)
     return (
       <button className="guidance tour-cue" onClick={atlas}>
-        抵达内索 · 探索其他湖区
+        抵达{boat.route === 'west' ? '内索' : '莱科'} · 探索其他湖区
       </button>
     )
   return (

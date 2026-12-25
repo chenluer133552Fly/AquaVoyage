@@ -1,9 +1,10 @@
 import { navigable, lanes, departure } from './world.ts'
-import { helmError, pilotSpeed, progress, tour } from './itinerary.ts'
+import { helmError, pilotSpeed, progress, routes, type RouteId } from './itinerary.ts'
 
 export const driveKeys = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space']
 export const freshVoyage = () => ({
   ...departure,
+  route: 'west' as RouteId,
   leg: 1,
   pilot: false,
   pilotHint: '',
@@ -52,7 +53,7 @@ function step(v: Voyage, pressed: Set<string>, dt: number) {
           : 0.48
   v.speed += (target - v.speed) * (1 - Math.exp(-(v.pilot && !brake ? 1.12 : power) * dt))
   if (!target && Math.abs(v.speed) < 0.025) v.speed = 0
-  if (v.leg === tour.length && v.speed === 0 && Math.abs(error) < 0.055) v.pilot = false
+  if (v.leg === routes[v.route].length && v.speed === 0 && Math.abs(error) < 0.055) v.pilot = false
   if (target === topSpeed && topSpeed - v.speed < 0.08) v.speed = topSpeed
   v.engine += ((brake ? 0 : throttle) - v.engine) * (1 - Math.exp(-3.3 * dt))
   const turnRate = steering * (0.17 + 0.46 * (1 - Math.exp(-Math.abs(v.speed) * 0.16)))

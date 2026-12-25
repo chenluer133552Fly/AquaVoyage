@@ -1,9 +1,10 @@
 import * as T from 'three'
 import { useEffect, useMemo } from 'react'
 import { Mason, cream, trim, shale } from './stonework'
-import { masonry, stoneMaterial } from './masonry'
+import { useStoneMaterial } from './masonry'
 import { Orchard } from './Nature'
 import { pierSections } from '../../game/world'
+import { Architecture } from '../Architecture'
 
 const timber = '#775037'
 function bollard(m: Mason, x: number, z: number) {
@@ -66,11 +67,11 @@ function wharf(m: Mason) {
     m.spire('#254338', -16.9, 5.93, z, 0.67, 0.32)
   }
   // Open boathouse with a working waterfront facing the fairway.
-  m.palace(-40, 1.98, -889, 26, 21, 2, 6, '#d99058')
+  m.house(2, -40, 1.98, -889, 26, 11, 21)
   m.arcade(-40, 1.98, -874, 5, 5.1, 6.1, cream)
   m.roof(-40, 8.13, -876.5, 28, 2.17, 7)
-  m.palace(-31, 1.98, -937, 36, 21, 3, 8, '#e7b781')
-  m.palace(-4, 1.98, -929, 17, 19, 2, 4, '#fff2d0')
+  m.house(4, -31, 1.98, -937, 31, 19, 21)
+  m.house(5, -4, 1.98, -929, 17, 11, 19)
   for (let j = 0; j < 7; j++) {
     m.tree(-23, 1.99, -899 + j * 6, 6 + m.rand() * 4, j % 3 === 0)
     m.flowers(-19.55, 2, -899 + j * 6, 3.8, '#c43c4c')
@@ -83,6 +84,25 @@ function wharf(m: Mason) {
   m.cylinder('#2c454a', -21, 11.19, -861, 3.13, 2.34)
   m.cylinder('#ffdd84', -21, 11.19, -861, 3.14, 1.52)
   m.spire('#914432', -21, 13.1, -861, 4.6, 1.84)
+  for (let j = 0; j < 16; j++) {
+    const a = (j * Math.PI) / 8,
+      b = a + Math.PI / 8
+    const x = -21 + Math.cos(a) * 2.26,
+      z = -861 + Math.sin(a) * 2.26
+    m.cylinder('#294042', x, 10.69, z, 0.062, 1.07)
+    m.beam('#233b3b', [x, 11.23, z], [-21 + Math.cos(b) * 2.26, 11.23, -861 + Math.sin(b) * 2.26], 0.089)
+    if (j % 2 === 0)
+      m.cylinder('#2b3735', -21 + Math.cos(a) * 1.59, 11.21, -861 + Math.sin(a) * 1.59, 0.15, 1.9)
+  }
+  for (const z of [-863.09, -858.91]) {
+    m.box(trim, -21, 5.02, z, 1.23, 2.04, 0.21)
+    m.box('#274547', -21, 5.02, z, 0.9, 1.74, 0.24)
+    m.box(trim, -21, 5.12, z, 1.25, 0.072, 0.28)
+    m.box(trim, -21, 5.12, z, 0.079, 1.63, 0.27)
+  }
+  m.box('#593826', -18.9, 3.46, -861, 0.15, 3.1, 1.68)
+  m.cylinder('#273832', -21, 14.21, -861, 0.137, 1.16)
+  m.round('#cb9b49', -21, 14.89, -861, 0.32, 0.42)
   for (const z of [-882, -895]) {
     // Small wooden launches, with painted gunwales and cross benches.
     for (let j = 0; j <= 32; j++) {
@@ -97,12 +117,13 @@ function wharf(m: Mason) {
     }
   }
 }
+const port = { x: 0, z: -895 }
 export function Harbour() {
+  const material = useStoneMaterial()
   const harbour = useMemo(() => {
     const details = new Mason(),
       quay = new Mason(details)
     wharf(quay)
-    const material = stoneMaterial(masonry())
     const frames = new T.Group()
     const large = quay.finish(),
       small = details.finish()
@@ -114,18 +135,19 @@ export function Harbour() {
     return {
       frames,
       trees: quay.foliage,
+      plots: quay.plots,
       dispose: () => {
         large.dispose()
         small.dispose()
-        material.map?.dispose()
         material.dispose()
         extra.material.dispose()
       },
     }
-  }, [])
+  }, [material])
   useEffect(() => harbour.dispose, [harbour])
   return (
     <group name="Porto">
+      <Architecture plots={harbour.plots} site={port} />
       <primitive object={harbour.frames} />
       <Orchard trees={harbour.trees} />
     </group>

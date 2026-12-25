@@ -4,6 +4,7 @@ import * as T from 'three'
 import { boundary, random } from '../game/world'
 import { useSession } from '../game/session'
 import { swell } from '../game/motion'
+import { useRockMaps } from './landmarks/masonry'
 
 // The last navigable contour is the foot of a closed terrain mesh. Ridge
 // coordinates, shading detail and normals all stay in the lake's frame.
@@ -47,7 +48,10 @@ function elevation(x: number, z: number, d: number) {
   const a = ridge(u / 810, v / 778),
     b = ridge(u / 230 + 12, v / 264)
   const rock = 0.39 + 0.43 * a + 0.098 * b
-  const mass = front * (167 + 243 * feet) + middle * (395 + 315 * feet) + summit * (825 + 610 * feet)
+  const north = T.MathUtils.smoothstep(-z + 0.17 * x, -2200, 2300)
+  const pass = 0.56 + 0.34 * north + 0.17 * noise(u / 1300, v / 1100)
+  const mass =
+    front * (112 + 223 * feet) + middle * (384 + 325 * feet) * pass + summit * (836 + 602 * feet) * pass
   const notch = 1 - 0.26 * Math.abs(noise(u * 0.0022, v * 0.0015))
   return -1.2 + Math.min(1, d / 120) * (mass * rock * notch + 27 * b + 10 * a)
 }
@@ -149,6 +153,7 @@ void main(){
 }`
 const rockFS = `
 uniform sampler2D field;
+uniform sampler2D strataMap;
 uniform float dusk;
 varying vec3 point;
 varying vec3 slope;
@@ -157,22 +162,25 @@ void main(){
   vec2 p=point.xz+vec2(.27,-.81)*point.y;
   vec3 detail=texture2D(field,p*.0021).rgb;
   vec3 fine=texture2D(field,(p+vec2(.3,.6)*point.y)*.0127).rgb;
-  float strata=.53*detail.g+.29*fine.g+.18*fine.b;
+  vec2 face=vec2(point.x+point.z*.72,point.y-.22*point.x+.17*point.z);
+  float plate=texture2D(strataMap,face*.00172).g;
+  float fissure=texture2D(strataMap,face*.0057+detail.r*.15).g;
+  float strata=.39*detail.g+.26*fine.g+.35*(plate+fissure);
   float h=point.y+109.*(detail.r-.5)+39.*(fine.r-.5);
   float slopeY=clamp(n.y+.5*(strata-.68),0.,1.);
   float cliff=smoothstep(.48,.79,1.-slopeY+smoothstep(247.,590.,h)*.55);
   vec3 forest=mix(vec3(.016,.052,.035),vec3(.124,.227,.066),detail.r*.73+fine.b*.34);
   vec3 rock=mix(vec3(.066,.074,.096),vec3(.472,.472,.478),pow(strata,2.));
   vec3 albedo=mix(forest,rock,cliff);
-  float snow=smoothstep(605.,762.,h+slopeY*179.-detail.r*128.);
+  float snow=smoothstep(750.,908.,h+slopeY*138.-detail.r*145.+(fissure-.33)*228.);
   albedo=mix(albedo,vec3(.92,.966,1.),snow*smoothstep(.27,.56,slopeY+.19*(fine.r-.5)));
   vec3 sun=normalize(mix(vec3(.65,.8,.36),vec3(.36,.28,.91),dusk));
   float lit=max(0.,dot(n,sun));
   vec3 ambient=mix(vec3(.28,.39,.58),vec3(.19,.146,.25),dusk);
   vec3 col=albedo*(ambient+mix(vec3(1.,.94,.77),vec3(1.26,.56,.23),dusk)*lit);
-  col*=.67+strata*.52;
+  col*=(.48+strata*.61)*(.64+.69*plate+.48*fissure);
   float d=length(cameraPosition-point);
-  float haze=1.-exp(-d*.000207*exp(-point.y*.00063));
+  float haze=1.-exp(-d*.000249*exp(-point.y*.00038));
   vec3 air=mix(vec3(.212,.421,.68),vec3(.456,.183,.14),dusk);
   gl_FragColor=vec4(mix(col,air,haze),1.);
   #include <colorspace_fragment>
@@ -205,7 +213,7 @@ void main(){
   float broad=texture2D(field,p*.37).r;
   float fine=texture2D(field,p*vec2(1.22,1.97)+clock*.0007).r;
   float body=broad*.65+fine*.35;
-  float cloud=smoothstep(.562,.72,body)*smoothstep(.09,.23,height);
+  float cloud=smoothstep(.496,.683,body)*smoothstep(.052,.174,height);
   vec3 silver=mix(vec3(.65,.795,.945),vec3(1.12,1.13,1.13),smoothstep(.39,.77,fine));
   col=mix(col,mix(silver,vec3(1.12,.548,.359)*silver,dusk),cloud*.94);
   col+=mix(vec3(1.,.89,.67),vec3(1.,.35,.057),dusk)*(.68*exp(-r*6.8)+1.14*exp(-r*29.));
@@ -216,9 +224,15 @@ void main(){
 
 export function AlpineBasin() {
   const pieces = useMemo(relief, [])
+  const [, cliff] = useRockMaps()
   const uniforms = useMemo(
-    () => ({ field: { value: density() }, clock: { value: 0 }, dusk: { value: 0 } }),
-    [],
+    () => ({
+      field: { value: density() },
+      strataMap: { value: cliff },
+      clock: { value: 0 },
+      dusk: { value: 0 },
+    }),
+    [cliff],
   )
   const rock = useMemo(
     () => new T.ShaderMaterial({ uniforms, vertexShader: rockVS, fragmentShader: rockFS }),

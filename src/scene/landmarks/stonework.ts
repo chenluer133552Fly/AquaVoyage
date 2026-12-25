@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Plot } from '../Architecture'
 import { random } from '../../game/world'
 
 // Static architecture is baked into one vertex-coloured mesh per landmark.
@@ -6,6 +7,16 @@ import { random } from '../../game/world'
 const cube = new T.BoxGeometry()
 const sphere = new T.IcosahedronGeometry(0.5, 1)
 const stone = new T.IcosahedronGeometry(0.5, 0)
+// Split, weathered slabs for the ravine and large shoreline outcrops.
+const slab = new T.IcosahedronGeometry(0.55, 1)
+const facets = slab.getAttribute('position')
+for (let i = 0; i < facets.count; i++) {
+  const x = facets.getX(i),
+    y = facets.getY(i),
+    z = facets.getZ(i)
+  const band = 0.94 + Math.sin(11 * x + 7 * z + 5 * y) * 0.18
+  facets.setXYZ(i, band * x - 0.09 * y, Math.round(y * 11) * 0.09, (band + 0.12 * Math.cos(23 * y)) * z)
+}
 const column = new T.CylinderGeometry(0.5, 0.5, 1, 12)
 const hip = cube.clone()
 const top = hip.getAttribute('position')
@@ -57,22 +68,24 @@ export class Mason {
       return
     }
     const tile =
-      g === hip || g === roof
-        ? 2
-        : [
-              shale,
-              '#a59880',
-              '#938373',
-              '#aa9578',
-              '#887b67',
-              '#857567',
-              '#4d544c',
-              '#686353',
-              '#807568',
-              '#596252',
-            ].includes(c)
-          ? 1
-          : 0
+      (g === stone || g === slab) && w > 2.9
+        ? 3
+        : g === hip || g === roof
+          ? 2
+          : [
+                shale,
+                '#a59880',
+                '#938373',
+                '#aa9578',
+                '#887b67',
+                '#857567',
+                '#4d544c',
+                '#686353',
+                '#807568',
+                '#596252',
+              ].includes(c)
+            ? 1
+            : 0
     const color = new T.Color(c)
     const positions = g.getAttribute('position')
     this.q.setFromEuler(new T.Euler(rx, ry, rz, 'YXZ'))
@@ -104,7 +117,19 @@ export class Mason {
     this.mesh(sphere, c, x, y, z, w, h, d)
   }
   rock(c: string, x: number, y: number, z: number, w: number, h: number, d: number) {
-    this.mesh(stone, c, x, y, z, w, h, d, this.rand() * 6, 0.3 * this.rand(), 0.24 * this.rand())
+    this.mesh(
+      w >= 4.3 ? slab : stone,
+      c,
+      x,
+      y,
+      z,
+      w,
+      h,
+      d,
+      this.rand() * 6,
+      0.3 * this.rand(),
+      0.24 * this.rand(),
+    )
   }
   cylinder(c: string, x: number, y: number, z: number, w: number, h: number) {
     this.mesh(column, c, x, y, z, w, h, w)
@@ -141,18 +166,19 @@ export class Mason {
     const size = Math.min(0.68, r * 0.22)
     for (let i = 0; i < 17; i++) {
       const a = ((i + 0.5) * Math.PI) / 17
-      this.box(
-        i === 8 ? trim : stoneColor,
-        x + Math.cos(a) * (r + size * 0.45),
-        y + Math.sin(a) * (r + size * 0.45),
-        z,
-        size,
-        (r + size * 0.5) * 0.181,
-        depth + 0.14,
-        0,
-        0,
-        a,
-      )
+      for (const face of [-1, 1])
+        this.box(
+          i === 8 ? trim : stoneColor,
+          x + Math.cos(a) * (r + size * 0.45),
+          y + Math.sin(a) * (r + size * 0.45),
+          z + face * depth * 0.5,
+          size,
+          (r + size * 0.5) * 0.181,
+          0.18,
+          0,
+          0,
+          a,
+        )
     }
   }
   arcade(x: number, y: number, z: number, n: number, pitch: number, h: number, c = cream) {
@@ -169,64 +195,19 @@ export class Mason {
     }
     this.box(trim, x, y + h, z, (n + 0.25) * pitch, 0.36, 1.34)
   }
-  palace(
+  plots: Plot[] = []
+  house(
+    style: number,
     x: number,
     y: number,
     z: number,
     w: number,
+    h: number,
     d: number,
-    floors: number,
-    cols: number,
-    c: string,
-    shutters = '#355044',
+    yaw = 0,
+    tint = '#ffffff',
   ) {
-    const h = 4.85 * floors
-    this.box(c, x, y + h / 2, z, w, h, d)
-    this.box('#a18c73', x, y - 0.65, z, w + 0.25, 1.5, d + 0.25)
-    for (let row = 0; row < floors; row++) {
-      this.box(trim, x, y + 0.33 + row * 4.85, z, w + 0.24, 0.23, d + 0.24)
-      for (let i = 0; i < cols; i++) {
-        const u = x + ((i + 0.5) / cols - 0.5) * w
-        const v = y + 2.67 + row * 4.85
-        const f = z + d * 0.5
-        const door = !row && i === (cols - 1) / 2
-        this.box(trim, u, v, f, 2, 3.19, 0.36)
-        this.box(
-          door ? '#583221' : '#2b3c40',
-          u,
-          v - (door ? 0.55 : 0),
-          f + 0.2,
-          1.56,
-          door ? 3.98 : 2.72,
-          0.13,
-        )
-        if (!door) {
-          for (const side of [-1, 1]) this.box(shutters, u + side * 1.22, v, f + 0.18, 0.65, 2.86, 0.16)
-          this.box('#ac9b7c', u, v, f + 0.28, 0.09, 2.76, 0.07)
-          this.box('#ac9b7c', u, v + 0.42, f + 0.28, 1.6, 0.1, 0.07)
-          this.box(trim, u, v - 1.55, f + 0.04, 2.3, 0.22, 0.72)
-        }
-      }
-      for (const sign of [-1, 1])
-        for (let k = -1; k <= 1; k++) {
-          this.box(trim, x + sign * w * 0.5, y + row * 4.85 + 2.7, z + k * d * 0.29, 0.3, 3.02, 1.8)
-          this.box(
-            shutters,
-            x + sign * (w * 0.5 + 0.14),
-            y + row * 4.85 + 2.7,
-            z + k * d * 0.29,
-            0.19,
-            2.68,
-            1.42,
-          )
-        }
-    }
-    for (const side of [-1, 1])
-      this.box(trim, x + side * (w / 2 - 0.35), y + h / 2, z + d / 2, 0.71, h, 0.39)
-    this.box(trim, x, y + h - 0.31, z, w + 0.89, 0.62, d + 0.89)
-    this.roof(x, y + h, z, w + 1.6, Math.min(w * 0.19, 3.6), d + 1.6)
-    this.box(cream, x + w * 0.29, y + h + 2.55, z - 1, 1.18, 3.3, 1.3)
-    this.box(rust, x + w * 0.29, y + h + 4.21, z - 1, 1.49, 0.38, 1.63)
+    this.plots.push({ x, y, z, w, h, d, style, yaw, tint })
   }
   terrace(x: number, y: number, z: number, w: number, d: number) {
     this.box('#a59880', x, (y - 3) * 0.5, z, w, y + 3, d)
@@ -243,11 +224,11 @@ export class Mason {
       this.box(i % 2 ? cream : '#d6bf99', x, y + h * 0.5, z - i * run, w, h, run + 0.015)
     }
   }
-  foliage: { x: number; y: number; z: number; h: number; slim: boolean }[] = []
-  tree(x: number, y: number, z: number, h: number, slim = false) {
+  foliage: { x: number; y: number; z: number; h: number; slim: boolean; umbrella: boolean }[] = []
+  tree(x: number, y: number, z: number, h: number, slim = false, umbrella = false) {
     this.cylinder('#5f4329', x, y + h * 0.28, z, h * 0.058, h * 0.56)
-    this.foliage.push({ x, y, z, h, slim })
-    if (!slim)
+    this.foliage.push({ x, y, z, h, slim, umbrella })
+    if (!slim && !umbrella)
       for (let i = 0; i < 3; i++) {
         this.beam(
           '#58402f',

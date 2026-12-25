@@ -22,6 +22,7 @@ import { boat, keys, topSpeed } from '../game/simulation'
 import { input, synchronize, useSession } from '../game/session'
 import { Chart, Navigator } from './Chart'
 import { vicinity } from '../game/navigation'
+import { routes } from '../game/itinerary'
 import '@fontsource/marcellus/latin-400.css'
 import './hud.css'
 
@@ -145,7 +146,7 @@ function Sound() {
   )
 }
 function Menu() {
-  const { phase, help, start, home, guide, resume, loaded } = useSession()
+  const { phase, help, start, home, guide, resume, loaded, route, chooseRoute } = useSession()
   if (useSession((s) => s.chart)) return <Chart />
   if (help)
     return (
@@ -234,6 +235,14 @@ function Menu() {
           <Route />
           沿湖巡航
         </button>
+        <div className="route-picker" role="group" aria-label="选择航线">
+          <button aria-pressed={route === 'west'} onClick={() => chooseRoute('west')}>
+            西线 · 贝拉焦与半岛
+          </button>
+          <button aria-pressed={route === 'east'} onClick={() => chooseRoute('east')}>
+            东线 · 瓦伦纳与石桥
+          </button>
+        </div>
       </div>
       <button className="bottom-hint" onClick={() => guide(true)}>
         <span className="mini-keys">
@@ -274,7 +283,8 @@ function clock(seconds: number) {
 }
 
 function telemetry() {
-  const local = vicinity(boat, useSession.getState().goal)
+  const focus = boat.pilot ? routes[boat.route][boat.leg]?.look : undefined
+  const local = vicinity(boat, useSession.getState().goal ?? focus)
   const speed = Math.abs(boat.speed)
   const state =
     boat.contact > 0

@@ -1,56 +1,51 @@
 import * as T from 'three'
-import { random } from '../../game/world'
+import { useMemo } from 'react'
+import { useLoader } from '@react-three/fiber'
 
-// Tile in metres, with projections along the dominant face axis. Each third
-// of the atlas wraps on its own, so even long retaining walls keep their scale.
-export function masonry() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 1536
-  const ctx = canvas.getContext('2d')!
-  const rng = random(5011)
-  ctx.fillStyle = '#fafafa'
-  ctx.fillRect(0, 0, 512, 1536)
-  for (let layer = 1; layer <= 2; layer++) {
-    const h = layer === 1 ? 32 : 16
-    for (let y = 0; y < 512; y += h) {
-      let x = -rng() * 52
-      while (x < 512) {
-        const w = layer === 1 ? 34 + rng() * 72 : 12
-        const v = 0.65 + rng() * 0.34
-        ctx.fillStyle = 'rgba(0,0,0,' + (1 - v) + ')'
-        ctx.fillRect(x, 512 * layer + y, w - 1, h - 2)
-        ctx.fillStyle = 'rgba(0,0,0,.31)'
-        ctx.fillRect(x, 512 * layer + y, w - 1, 2)
-        x += w
-      }
-    }
+// Treat the CC0 scans as detail masks, so the lake's limestone palette stays
+// independent of the red sandstone in the source cliff.
+const files = ['medieval_wall_02', 'cliff_side'].map(
+  (id) => import.meta.env.BASE_URL + 'como/' + id + '.jpg',
+)
+useLoader.preload(T.TextureLoader, files)
+export function useRockMaps() {
+  const maps = useLoader(T.TextureLoader, files)
+  for (const map of maps) {
+    map.wrapS = map.wrapT = T.RepeatWrapping
+    map.anisotropy = 4
   }
-  const data = ctx.getImageData(0, 0, 512, 1536)
-  for (let i = 0; i < data.data.length; i += 4) {
-    const v = data.data[i] - rng() * 26
-    data.data[i] = data.data[i + 1] = data.data[i + 2] = v
-  }
-  ctx.putImageData(data, 0, 0)
-  const tex = new T.CanvasTexture(canvas)
-  tex.flipY = false
-  tex.wrapS = T.RepeatWrapping
-  tex.anisotropy = 4
-  return tex
+  return maps
 }
-export function stoneMaterial(texture: T.Texture) {
-  const material = new T.MeshStandardMaterial({ map: texture, vertexColors: true, roughness: 0.95 })
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `
-      vec2 meters = vMapUv;
-      float tile = floor(meters.y / 128.);
-      vec2 atlasUv = vec2(meters.x,(tile+.005+.99*fract(meters.y))/3.);
-      vec2 grad = meters * vec2(1.,.33);
-      diffuseColor.rgb *= textureGrad(map,atlasUv,dFdx(grad),dFdy(grad)).rgb;
-    `,
-    )
-  }
-  return material
+
+export function useStoneMaterial() {
+  const [wall, cliff] = useRockMaps()
+  return useMemo(() => {
+    const material = new T.MeshStandardMaterial({ map: wall, vertexColors: true, roughness: 0.89 })
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.cliffImage = { value: cliff }
+      shader.vertexShader =
+        'varying float lakeY;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n lakeY=position.y;',
+        )
+      shader.fragmentShader =
+        'uniform sampler2D cliffImage; varying float lakeY;\n' +
+        shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `
+      vec2 meters=vMapUv;
+      float kind=floor(meters.y/128.);
+      float carved=texture2D(map,meters).g;
+      float raw=texture2D(cliffImage,meters*vec2(.53,.78)).g;
+      float grain=kind>2.5 ? .14+2.71*raw : kind>1.5 ? .48+1.34*carved :
+                  kind>.5 ? clamp(3.34*carved-.23,.32,1.7) : .84+.42*carved;
+      diffuseColor.rgb*=grain;
+      float waterline=1.-smoothstep(.22,1.07,lakeY+raw*.67);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.31,.44,.37),waterline);
+      `,
+        )
+    }
+    return material
+  }, [wall, cliff])
 }

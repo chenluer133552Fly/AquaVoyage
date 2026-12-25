@@ -30,7 +30,38 @@ export const tour = [
   gate(-54, 432, '内索峡谷入口', 8, 'nesso'),
   gate(-95, 461, '内索峡谷', 10, 'nesso'),
 ]
+// Follow the villa gardens before crossing to the fishing harbour. The last
+// approach is straight so the hull can clear the central arch at speed.
+const gardenTour = [
+  tour[0],
+  tour[1],
+  gate(-31, -735, '转向花园岸线', 13),
+  gate(-95, -640, '特雷梅佐湾', 17),
+  gate(-227, -595, '卡洛塔别墅', 16, 'carlotta'),
+  gate(-261, -536, '接近花园石阶', 9, 'carlotta'),
+  gate(-243, -493, '沿花园外墙', 8, 'carlotta'),
+  gate(-172, -462, '驶出别墅湾', 12),
+  gate(-64, -420, '横渡中央湖区', 18),
+  gate(20, -370, '远眺韦齐奥城堡', 16, 'vezio'),
+  gate(63, -302, '城堡山下', 11, 'vezio'),
+  gate(62, -227, '瓦伦纳渔港', 9, 'varenna'),
+  gate(65, -170, '沿恋人步道', 7, 'varenna'),
+  gate(80, -103, '离开渔港', 10, 'varenna'),
+  gate(106, -46, '进入东南水道', 13),
+  gate(207, 18, '莱科方向', 18),
+  gate(323, 82, '东岸山谷', 19),
+  gate(364, 160, '转向老石桥', 15),
+  gate(410, 241, '莱科十一孔桥', 13, 'lecco'),
+  gate(472, 270, '对准中央拱门', 11, 'lecco'),
+  gate(545, 270, '接近桥洞', 10, 'lecco'),
+  gate(630, 270, '从桥下穿过', 9),
+  gate(651, 252, '转入桥后水湾', 6),
+  gate(654, 222, '回望石桥', 6, 'lecco'),
+]
+export const routes = { west: tour, east: gardenTour }
+export type RouteId = keyof typeof routes
 export type Helm = Point & {
+  route: RouteId
   heading: number
   leg: number
   pilot: boolean
@@ -39,6 +70,7 @@ export type Helm = Point & {
 }
 export const relativeAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 export function togglePilot(v: Helm) {
+  const tour = routes[v.route]
   if (v.pilot) {
     v.pilot = false
     return
@@ -66,6 +98,7 @@ export function togglePilot(v: Helm) {
   }
 }
 export function progress(v: Helm) {
+  const tour = routes[v.route]
   if (v.leg === tour.length && !v.pilot && distance(v, tour[tour.length - 1]) > 45) v.leg = 0
   if (v.leg < 1 || v.leg >= tour.length) return
   const target = tour[v.leg]
@@ -89,10 +122,12 @@ export function progress(v: Helm) {
 // Assisted mode requests speed and rudder only. It uses exactly the same
 // inertia, collisions, distance counter and fixed physics steps as manual driving.
 export function helmError(v: Helm) {
+  const tour = routes[v.route]
   const next = v.leg === tour.length ? tour.at(-1)?.look : tour[v.leg]
   return next ? relativeAngle(direction(v, next) - v.heading) : 0
 }
 export function pilotSpeed(v: Helm, error: number) {
+  const tour = routes[v.route]
   const next = tour[v.leg]
   if (!next || Math.abs(error) > 1.22) return 0
   const gap = distance(v, next)
@@ -102,9 +137,11 @@ export function pilotSpeed(v: Helm, error: number) {
 
 export function scenicLook(v: Helm) {
   if (!v.pilot) return 0
+  const tour = routes[v.route]
   const focus = tour[Math.min(tour.length - 1, v.leg)]?.look
   if (!focus) return 0
   const delta = relativeAngle(direction(v, focus) - v.heading)
-  const weight = Math.max(0, Math.min(1, (185 - distance(v, focus)) / 95))
+  const range = focus.id === 'vezio' ? 340 : 185
+  const weight = Math.max(0, Math.min(1, (range - distance(v, focus)) / 95))
   return Math.max(-1.53, Math.min(1.53, delta)) * weight
 }

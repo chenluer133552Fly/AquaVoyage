@@ -101,6 +101,9 @@ void main(){
     + wave(p*vec2(.61,1.08)-t*vec2(.081,.081))*.093;
   float depth = texture2D(bed,(p+vec2(2048.,2368.))/4096.).r;
   float shallow=1.-smoothstep(.02,.76,depth);
+  float cove=1.-smoothstep(54.,165.,length(world.xz-vec2(145.,-193.)));
+  float garden=1.-smoothstep(60.,175.,length(world.xz-vec2(-225.,266.)));
+  n*=1.-cove*.36-garden*.18;
   n+=vec2(.009,.018)*cos(dot(p,vec2(.7,1.4))+t*1.8)+.013*vec2(1.,-.32)*cos(dot(p,vec2(2.5,-.8))+t*2.2);
   n+=shallow*.061*wave(p*.32+t*vec2(.043,.037));
   vec3 norm = normalize(vec3(n.x,1.,n.y));
@@ -111,10 +114,12 @@ void main(){
   uv += warp * vec2(.24,.91) * (1.-smoothstep(45.,420.,d)*.89);
   uv.y = clamp(uv.y,.001,.999);
   vec3 reflected = texture2D(image,clamp(uv,.001,.999)).rgb;
-  vec3 deep = vec3(.002,.065,.159);
-  vec3 aqua = vec3(.006,.231,.36);
+  vec3 deep = vec3(.002,.052,.129);
+  vec3 aqua = vec3(.006,.196,.32);
   vec3 body = mix(deep,aqua,smoothstep(-.13,.58,facing));
-  body=mix(body,vec3(.025,.329,.292)*(.76+.64*norm.z),shallow*.84);
+  vec3 bank=mix(vec3(.016,.29,.284),vec3(.004,.109,.189),cove);
+  bank=mix(bank,vec3(.02,.252,.194),garden);
+  body=mix(body,bank*(.76+.64*norm.z),shallow*.84);
   float fresnel = .165 + .72 * pow(1.-facing,3.4);
   fresnel*=1.-.18*shallow;
   vec3 col = mix(body,reflected*vec3(.68,.84,1.),fresnel);

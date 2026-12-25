@@ -1,9 +1,10 @@
+import { hamlets } from './hamlets'
 import { reserved } from '../game/sights'
 import { useFrame } from '@react-three/fiber'
 import { boat } from '../game/simulation'
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
-import { random, shores, surface } from '../game/world'
+import { random, shores, groundPoint } from '../game/world'
 
 function canopy(cypress: boolean) {
   const rand = random(cypress ? 45 : 320)
@@ -44,32 +45,6 @@ function canopy(cypress: boolean) {
 
 export const leafMaps = [canopy(false), canopy(true)]
 
-export function undergrowth() {
-  const c = document.createElement('canvas')
-  c.width = c.height = 512
-  const ctx = c.getContext('2d')!,
-    rand = random(180)
-  ctx.fillStyle = '#838383'
-  ctx.fillRect(0, 0, 512, 512)
-  for (let i = 0; i < 14000; i++) {
-    const x = rand() * 512,
-      y = rand() * 512,
-      r = 1 + rand() * (i < 2400 ? 16 : 5)
-    const b = rand() * 110 + 104
-    ctx.fillStyle = 'rgb(' + b + ',' + b + ',' + b + ')'
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = 'rgba(255,255,255,.33)'
-    ctx.beginPath()
-    ctx.arc(x + r * 0.3, y - r * 0.3, r * 0.63, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  const map = new THREE.CanvasTexture(c)
-  map.wrapS = map.wrapT = THREE.RepeatWrapping
-  return map
-}
-
 function groves() {
   const rand = random(6782)
   const root = new THREE.Group()
@@ -86,7 +61,7 @@ function groves() {
   const plane = new THREE.PlaneGeometry().translate(0, 0.5, 0)
   for (const s of shores) {
     const near = s === shores[0] || s === shores[1]
-    const count = near ? 1120 : s.h < 30 ? 200 : 1350
+    const count = near ? 1320 : s.h < 30 ? 240 : s.h > 145 ? 2170 : 920
     const trees = materials.map((mat) => new THREE.InstancedMesh(plane, mat, count * 2))
     trees.forEach((t) => {
       t.count = 0
@@ -95,19 +70,21 @@ function groves() {
       const garden = near && i >= 1000
       const a = rand() * Math.PI * 2,
         r = garden ? 0.979 + rand() * 0.017 : Math.sqrt(rand()) * 0.98
-      const { x, y, z } = surface(s, a, r)
+      const { x, y, z } = groundPoint(s, a, r)
       if (reserved(x, z, -4)) continue
-      const cypress = near && (r > 0.74 ? rand() < 0.4 : rand() < 0.075)
+      if (r > 0.55 && hamlets.some((p) => (x - p.x) ** 2 + (z - p.z) ** 2 < (p.w * 0.65 + 1.5) ** 2))
+        continue
+      const cypress = near ? (r > 0.74 ? rand() < 0.4 : rand() < 0.075) : r > 0.86 && rand() < 0.21
       const height = garden
         ? (2 + rand() * 4.5) * (cypress ? 1.88 : 1)
-        : (3 + rand() ** 1.6 * 9) * (near ? 1 : 1.95) * (cypress ? 1.52 : 1)
+        : (3 + rand() ** 1.6 * 9) * (near ? 1 : 1.56) * (cypress ? 1.52 : 1)
       if (!garden && r > 0.81 && near && !cypress && rand() < 0.68) continue
-      const color = new THREE.Color(cypress ? '#23472b' : '#6e963f').lerp(
+      const color = new THREE.Color(cypress ? '#23472b' : '#7ca54a').lerp(
         new THREE.Color('#153b2a'),
-        rand() * 0.85,
+        rand() * 0.77,
       )
       color.multiplyScalar(0.8 + rand() * 0.66)
-      p.set(x, y - 0.55, z)
+      p.set(x, y - Math.min(height * 0.12, 0.65), z)
       scale.set(height * (cypress ? 0.42 : 1.09), height, 1)
       const tree = trees[Number(cypress)]
       for (let j = 0; j < 2; j++) {

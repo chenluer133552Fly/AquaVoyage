@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { portEdge } from './villages'
 import { Mason, trim, cream, dark } from './stonework'
 import { quays, type Sight } from '../../game/sights'
 
@@ -72,14 +73,30 @@ export function shoreline(m: Mason, site: Sight) {
   const town = site.id === 'bellagio' || site.id === 'varenna'
   const hotel = site.id === 'bellagio'
   if (dock !== undefined) {
-    jetty(m, dock, site.id === 'varenna' ? 16 : front)
+    jetty(m, dock, site.id === 'varenna' ? portEdge(dock) : front)
     if (site.id === 'balbianello') {
       m.stairs(dock, 2.5, front + 0.2, 3.8, 3, 0.22, 0.83)
       m.box('#926a4b', dock, 1.43, front - 1.35, 4, 2.12, 3)
     }
   }
   if (town) {
-    const edge = hotel ? 15 : 12.5
+    if (!hotel) {
+      for (let j = 0; j < 18; j++) {
+        const x = -47 + j * 5.3,
+          z = portEdge(x)
+        visitor(m, x, 2.27 + 0.00124 * x * x, z - 1 - m.rand(), j)
+        if (j % 4 === 0) m.cylinder('#594131', x, 1.3, z + 0.2, 0.31, 4.4)
+      }
+      for (const x of [-11, 7, 15]) {
+        const z = portEdge(x) - 2,
+          y = 2.27 + 0.00124 * x * x
+        m.cylinder(dark, x, y + 1.65, z, 0.09, 3.3)
+        m.mesh(parasol, x === 7 ? '#97392c' : '#e0bea0', x, y + 3.27, z, 4.9, 0.89, 4.9)
+        m.cylinder(cream, x, y + 0.85, z, 1.63, 0.18)
+      }
+      return
+    }
+    const edge = 15
     m.box('#d8b987', 0, 2.56, edge - 2.67, halfWidth * 2, 0.12, 5.44)
     for (let i = 0; i < 14; i++) {
       const x = -50 + i * 7.65
@@ -93,12 +110,9 @@ export function shoreline(m: Mason, site: Sight) {
       visitor(m, x + m.rand() * 3, 2.62, edge - m.rand() * 1.6, i)
       if (i % 3 === 1) visitor(m, x + 1.4, 2.62, edge - 1.54, i + 2)
     }
-    if (hotel) {
-      for (let i = 0; i < 4; i++) cafe(m, 10 + 12.25 * i, 6.75, i % 2 ? '#256758' : '#bc4236')
-      for (const x of [-46, -34, -22, -10]) m.flowers(x, 2.62, 13.78, 7, '#de4257')
-    } else {
-      for (const x of [-25, -5, 18, 39]) cafe(m, x, 6.12, '#ae4930')
-    }
+    for (let i = 0; i < 4; i++) cafe(m, 10 + 12.25 * i, 6.75, i % 2 ? '#256758' : '#bc4236')
+    for (const x of [-46, -34, -22, -10]) m.flowers(x, 2.62, 13.78, 7, '#de4257')
+
     // Border the exposed sides of the stepped streets with mixed cypress and laurel.
     for (const side of [-1, 1])
       for (let j = 0; j < 23; j++) {

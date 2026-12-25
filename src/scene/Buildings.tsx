@@ -1,278 +1,140 @@
-import { reserved } from '../game/sights'
 import { useEffect, useMemo } from 'react'
-import * as THREE from 'three'
-import { random, shores, surface, type Shore } from '../game/world'
+import * as T from 'three'
+import { reserved } from '../game/sights'
+import { random, shores, surface } from '../game/world'
+import { Architecture } from './Architecture'
+import { hamlets, promenades } from './hamlets'
+import { useRockMaps, useStoneMaterial } from './landmarks/masonry'
+import { Mason, cream, shale } from './landmarks/stonework'
+import { Orchard } from './landmarks/Nature'
 
-// Painted plaster, louvred shutters, stone mouldings and iron balconies.
-// A single atlas covers every villa including the campanile.
-function facades() {
-  const rand = random(9982)
-  const c = document.createElement('canvas')
-  c.width = 2048
-  c.height = 1024
-  const ctx = c.getContext('2d')!
-  function rect(x: number, y: number, w: number, h: number, color: string) {
-    ctx.fillStyle = color
-    ctx.fillRect(x, y, w, h)
-  }
-  const tones = ['#ffdf9d', '#f3aa84', '#fff2d6', '#f5c377', '#ed9870', '#ffebbf', '#f6d6ac', '#f9e5bc']
-  for (let style = 0; style < 8; style++) {
-    ctx.save()
-    ctx.translate((style % 4) * 512, style >= 4 ? 512 : 0)
-    rect(0, 0, 512, 512, tones[style])
-    if (style === 7) {
-      rect(26, 0, 460, 512, '#dca67d')
-      rect(37, 0, 438, 512, '#f2d7ac')
-      for (const x of [94, 275]) {
-        ctx.beginPath()
-        ctx.arc(x + 72, 195, 72, Math.PI, 2 * Math.PI)
-        ctx.lineTo(x + 144, 410)
-        ctx.lineTo(x, 410)
-        ctx.closePath()
-        ctx.fillStyle = '#302925'
-        ctx.fill()
-        ctx.strokeStyle = '#fff4d1'
-        ctx.lineWidth = 14
-        ctx.stroke()
-        rect(x, 368, 144, 15, '#644d42')
-      }
+// Follow each street's tangent. Step the foundations into the hillside and
+// carry the waterfront row down to the water with a stone retaining wall.
+function streets() {
+  const small = new Mason()
+  const m = new Mason(small)
+  hamlets.forEach((p, i) => {
+    const { x, y, z, w, d, yaw } = p
+    const along = Math.sin(yaw),
+      across = Math.cos(yaw)
+    const edge = promenades.has(p)
+    const h = edge ? y + 2 : Math.min(y + 2, 11)
+    const extension = edge ? 5 : 0
+    const u = x + along * extension * 0.5,
+      v = z + across * extension * 0.5
+    m.box(shale, u, y - h * 0.5, v, w + 0.35, h, d + extension, yaw)
+    if (!edge) return
+    m.box('#d7c7ab', u, y - 0.14, v, w + 0.52, 0.29, d + extension + 0.32, yaw)
+    const dx = x + along * (d * 0.5 + 3.05),
+      dz = z + across * (d * 0.5 + 3.05)
+    if (i % 3 !== 1) {
+      m.tree(dx - across * w * 0.32, y, dz + along * w * 0.32, 5.7 + m.rand() * 3, i % 5 === 0)
     } else {
-      const floors = style % 3 === 0 ? 3 : 2
-      const columns = style % 2 ? 4 : 5
-      const shutter = style % 2 ? '#304641' : '#34504a'
-      for (let j = 0; j < floors; j++) {
-        const h = 512 / floors,
-          y = h * j
-        rect(0, y, 512, 6, 'rgba(62,31,13,.29)')
-        rect(0, y, 512, 3, '#ffefcb')
-        for (let i = 0; i < columns; i++) {
-          const x = ((i + 0.5) * 512) / columns
-          ctx.save()
-          ctx.translate(x * 0.26, 0)
-          ctx.scale(0.74, 1)
-          const door = j === floors - 1 && i === Math.floor(columns / 2)
-          const b = y + h * 0.22,
-            l = h * (door ? 0.78 : 0.56)
-          rect(x - 29, b - 7, 63, l + 22, 'rgba(63,36,18,.24)')
-          rect(x - 30, b - 9, 59, l + 18, '#fff2d8')
-          rect(x - 24, b - 2, 48, l + 5, '#211e20')
-          rect(x - 21, b + 6, 40, l - 6, door ? '#573726' : '#435056')
-          rect(x - 3, b, 4, l, '#211f19')
-          rect(x - 22, b + l * 0.36, 42, 4, '#292421')
-          rect(x - 33, b - 12, 66, 7, '#fff7dc')
-          if (door) {
-            ctx.restore()
-            continue
-          }
-          for (const s of [-1, 1]) {
-            const left = x + s * 35 - 10
-            rect(left + 4, b + 5, 20, l, '#9b8067')
-            rect(left, b, 20, l, shutter)
-            for (let k = 3; k < l; k += 5) rect(left + 1, b + k, 18, 2, '#20352d')
-          }
-          if (j === floors - 2 && style % 3 !== 1) {
-            rect(x - 37, b + l - 30, 74, 4, '#292421')
-            for (let k = -36; k <= 36; k += 6) rect(x + k, b + l - 30, 2, 35, '#292421')
-            rect(x - 41, b + l + 6, 82, 7, '#fff5d9')
-            if (rand() < 0.67) {
-              rect(x - 26, b + l - 14, 52, 10, '#854524')
-              for (let k = 0; k < 55; k++)
-                rect(
-                  x + rand() * 57 - 29,
-                  b + l - rand() * 16 - 14,
-                  5,
-                  6,
-                  rand() < 0.46 ? '#a43334' : '#3c5521',
-                )
-            }
-          }
-          ctx.restore()
-        }
-      }
+      m.cylinder('#34423c', dx, y + 1.84, dz, 0.16, 3.7)
+      m.round(cream, dx, y + 3.95, dz, 0.68, 0.79)
+      m.spire('#36433d', dx, y + 4.46, dz, 0.81, 0.42)
     }
-    const shade = ctx.createLinearGradient(0, 0, 0, 512)
-    shade.addColorStop(0, '#5e3b2ccf')
-    shade.addColorStop(0.105, '#62372700')
-    shade.addColorStop(0.87, '#50271000')
-    shade.addColorStop(1, '#30261b49')
-    ctx.fillStyle = shade
-    ctx.fillRect(0, 0, 512, 512)
-    ctx.restore()
-  }
-  const map = new THREE.CanvasTexture(c)
-  map.colorSpace = THREE.SRGBColorSpace
-  map.anisotropy = 4
-  return map
-}
-
-function village() {
-  const root = new THREE.Group()
-  const map = facades(),
-    rand = random(304)
-  const stucco = new THREE.MeshLambertMaterial({ map })
-  const solid = new THREE.MeshLambertMaterial({ flatShading: true })
-  const base = new THREE.BoxGeometry()
-  const blocks = Array.from({ length: 8 }, (_, kind) => {
-    const g = base.clone()
-    const uv = g.getAttribute('uv')
-    for (let i = 0; i < uv.count; i++) {
-      uv.setXY(
-        i,
-        (uv.getX(i) * 0.992 + 0.004 + (kind % 4)) / 4,
-        (uv.getY(i) * 0.992 + 0.004 + (kind < 4 ? 1 : 0)) / 2,
-      )
-    }
-    return g
-  })
-  const roof = base.clone()
-  const pos = roof.getAttribute('position')
-  for (let i = 0; i < pos.count; i++)
-    if (pos.getY(i) > 0) {
-      pos.setX(i, pos.getX(i) * 0.49)
-      pos.setZ(i, pos.getZ(i) * 0.014)
-    }
-  roof.computeVertexNormals()
-  const kinds = [
-    ...blocks,
-    base,
-    roof,
-    new THREE.ConeGeometry(0.71, 1, 4).rotateY(Math.PI * 0.25),
-    new THREE.IcosahedronGeometry(0.63),
-  ]
-  const batches = kinds.map(() => [] as { matrix: THREE.Matrix4; c: THREE.Color }[])
-  const dummy = new THREE.Object3D()
-  function add(
-    index: number,
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    angle: number,
-    color = '#ffffff',
-  ) {
-    dummy.position.set(x, y, z)
-    dummy.rotation.set(0, angle, 0)
-    dummy.scale.set(w, h, d)
-    dummy.updateMatrix()
-    batches[index].push({ matrix: dummy.matrix.clone(), c: new THREE.Color(color) })
-  }
-  const tiles = ['#a34d32', '#bc5a3a', '#884534', '#ad4d30']
-  function villa(s: Shore, a: number, r: number, w: number, h: number, style: number) {
-    const { x, y, z } = surface(s, a, r)
-    if (reserved(x, z, w * 0.6)) return
-    const yaw = Math.PI / 2 - a
-    const d = w * 0.66
-    const cx = Math.cos(yaw),
-      sz = Math.sin(yaw)
-    add(8, x, y - 2.5, z, w + 0.55, 5.4, d + 0.6, yaw, '#a69174')
-    add(style, x, y + h / 2, z, w, h, d, yaw)
-    add(8, x, y + h, z, w + 0.61, 0.42, d + 0.62, yaw, '#f3d8ad')
-    add(9, x, y + h + w * 0.088, z, w + 1.22, w * 0.17, d + 1.16, yaw, tiles[style % 4])
-    add(8, x + w * 0.31 * cx, y + h + w * 0.149, z - w * 0.31 * sz, 0.78, 1.62, 0.82, yaw, '#eabf8d')
-    add(
-      8,
-      x + w * 0.31 * cx,
-      y + h + w * 0.149 + 0.87,
-      z - w * 0.31 * sz,
-      0.96,
-      0.21,
-      0.97,
-      yaw,
-      '#813e28',
-    )
-    if (w > 15) {
-      add(8, x + sz * d * 0.53, y + h * 0.49, z + cx * d * 0.53, w * 0.69, 0.35, 1.4, yaw, '#f9e5bd')
-      for (const side of [-1, 1]) {
-        add(
-          8,
-          x + sz * d * 0.55 + side * w * 0.29 * cx,
-          y + h * 0.24,
-          z + cx * d * 0.55 - side * w * 0.29 * sz,
-          0.39,
-          h * 0.48,
-          0.39,
+    if (i % 4 === 0) {
+      for (let k = -4; k <= 4; k++) {
+        const col = k % 2 ? cream : i % 8 ? '#286550' : '#b3422c'
+        m.box(
+          col,
+          x + along * (d * 0.5 + 1.15) + across * k * 0.65,
+          y + 3.1,
+          z + across * (d * 0.5 + 1.15) - along * k * 0.65,
+          0.66,
+          0.16,
+          2.7,
           yaw,
-          '#ffedcc',
+          0.28,
         )
       }
     }
-  }
-  for (const [i, s] of shores.entries()) {
-    if (i < 2) {
-      const axis = i === 0 ? 0 : Math.PI
-      for (let j = -11; j <= 11; j++) {
-        const a = axis + j * 0.163
-        if (j === 0 || j === 4 || j === -6) continue
-        villa(s, a, 0.895 + rand() * 0.035, 10.8 + rand() * 5, 6.1 + rand() * 5, Math.floor(rand() * 7))
-      }
-      for (let j = -8; j <= 8; j++) {
-        if (j === 0) continue
-        villa(s, axis + j * 0.205, 0.675, 12 + rand() * 5, 9 + rand() * 5, Math.floor(rand() * 7))
-      }
-      for (let j = -3; j <= 3; j += 2)
-        villa(s, axis + j * 0.31, 0.42, 15, 10 + rand() * 4, Math.floor(rand() * 7))
-    } else if (i < 9) {
-      const axis = Math.atan2(-s.z, -s.x)
-      for (let j = -19; j <= 19; j++) {
-        if (rand() < 0.18) continue
-        villa(s, axis + j * 0.103, 0.94, 14 + rand() * 9, 9 + rand() * 10, Math.floor(rand() * 7))
-        if (rand() < 0.54)
-          villa(
-            s,
-            axis + j * 0.103 + 0.03,
-            0.76,
-            16 + rand() * 8,
-            10 + rand() * 7,
-            Math.floor(rand() * 7),
-          )
-      }
-    }
-    if (i >= 2) continue
-    const n = Math.floor(s.rx * 2.5)
-    for (let j = 0; j < n; j++) {
-      const a = (j / n) * Math.PI * 2
-      const { x, z } = surface(s, a, 1)
-      if (reserved(x, z)) continue
-      const size = 1 + rand() * 2.5
-      add(
-        11,
-        x,
-        0.25,
-        z,
-        size * 1.37,
-        1 + rand() * 1.56,
-        size,
-        rand() * Math.PI,
-        ['#6e6553', '#736f67', '#948b7c', '#55564a'][j % 4],
-      )
-    }
-  }
-  batches.forEach((batch, i) => {
-    if (!batch.length) return
-    const mesh = new THREE.InstancedMesh(kinds[i], i < 8 ? stucco : solid, batch.length)
-    if (i === 11) mesh.layers.set(1)
-    else mesh.castShadow = mesh.receiveShadow = true
-    batch.forEach(({ matrix, c }, j) => {
-      mesh.setMatrixAt(j, matrix)
-      mesh.setColorAt(j, c)
-    })
-    root.add(mesh)
   })
-  return {
-    root,
-    dispose: () => {
-      root.children.forEach((m) => (m as THREE.InstancedMesh).dispose())
-      kinds.forEach((g) => g.dispose())
-      solid.dispose()
-      stucco.dispose()
-      map.dispose()
-    },
+  return { walls: m.finish(), details: small.finish(), trees: m.foliage }
+}
+
+// The exposed waterline is broken up into outcrops and shingle. They project
+// less than the clearance used by navigation. Quays have their own masonry.
+function rockShelf(texture: T.Texture) {
+  const rng = random(219)
+  const entries: T.Matrix4[] = [],
+    colors: T.Color[] = []
+  const obj = new T.Object3D()
+  for (const s of shores) {
+    const count = Math.round((s.rx + s.rz) * 0.89)
+    for (let i = 0; i < count; i++) {
+      const a = (i * 2 * Math.PI) / count
+      const { x, y, z } = surface(s, a, 1)
+      if (reserved(x, z, -7)) continue
+      const band = (Math.sin(x * 0.03 + Math.cos(z * 0.07)) + Math.sin(z * 0.031)) * 0.25 + 0.5
+      const size = 0.77 + band * rng() * (s.h > 100 ? 4.9 : 3.1)
+      obj.position.set(x, y * 0.27, z)
+      obj.scale.set(3.5 + rng() * 4, size, 1.1 + size * 0.53)
+      obj.rotation.set(
+        rng() * 0.47,
+        Math.PI * 0.5 - a + (rng() - 0.5) * 0.52,
+        (rng() - 0.6) * 0.35,
+        'YXZ',
+      )
+      obj.updateMatrix()
+      entries.push(obj.matrix.clone())
+      colors.push(new T.Color('#736d5d').lerp(new T.Color('#b2a492'), rng()))
+    }
   }
+  const geo = new T.DodecahedronGeometry(0.61)
+  const mat = new T.MeshLambertMaterial({ map: texture })
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 ledge;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n ledge=(instanceMatrix*vec4(position,1.)).xyz;',
+      )
+    shader.fragmentShader =
+      'varying vec3 ledge;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
+      vec2 st=vec2(ledge.x+.78*ledge.z,ledge.y+ledge.z*.3-.22*ledge.x);
+      float mineral=texture2D(map,st*.31).g;
+      diffuseColor.rgb*=mineral*3.41*mix(vec3(.27,.44,.41),vec3(1.),smoothstep(.12,1.2,ledge.y+mineral*.73));
+    `,
+      )
+  }
+  const rocks = new T.InstancedMesh(geo, mat, entries.length)
+  entries.forEach((matrix, i) => {
+    rocks.setMatrixAt(i, matrix)
+    rocks.setColorAt(i, colors[i])
+  })
+  rocks.receiveShadow = true
+  return rocks
 }
 export function Buildings() {
-  const villageModel = useMemo(village, [])
-  useEffect(() => villageModel.dispose, [villageModel])
-  return <primitive object={villageModel.root} />
+  const [, cliff] = useRockMaps()
+  const material = useStoneMaterial()
+  const { walls, details, trees } = useMemo(streets, [])
+  const rocks = useMemo(() => rockShelf(cliff), [cliff])
+  useEffect(
+    () => () => {
+      rocks.geometry.dispose()
+      rocks.material.dispose()
+      rocks.dispose()
+      walls.dispose()
+      details.dispose()
+      material.dispose()
+    },
+    [rocks, walls, details, material],
+  )
+  return (
+    <>
+      <Architecture plots={hamlets} />
+      <mesh geometry={walls} material={material} receiveShadow />
+      <mesh geometry={details} receiveShadow onUpdate={(mesh) => mesh.layers.set(1)}>
+        <meshLambertMaterial vertexColors />
+      </mesh>
+      <Orchard trees={trees} />
+      <primitive object={rocks} />
+    </>
+  )
 }

@@ -1,8 +1,11 @@
 import { useMemo, useEffect } from 'react'
 import * as THREE from 'three'
-import { shores, surface, random } from '../game/world'
-import { undergrowth } from './Vegetation'
+import { shores, surface, random, shoreSegments } from '../game/world'
+import { useLoader } from '@react-three/fiber'
+import { useRockMaps } from './landmarks/masonry'
 import { AlpineBasin } from './AlpineBasin'
+const woodland = import.meta.env.BASE_URL + 'como/forest.webp'
+useLoader.preload(THREE.TextureLoader, woodland)
 
 function terrain() {
   const pos: number[] = [],
@@ -10,10 +13,10 @@ function terrain() {
     indices: number[] = [],
     uv: number[] = []
   const rng = random(973)
-  const green = new THREE.Color('#49682f'),
-    pine = new THREE.Color('#1c4028')
+  const green = new THREE.Color('#5f843e'),
+    pine = new THREE.Color('#234e33')
   for (const s of shores) {
-    const count = s.h > 100 ? 144 : 84,
+    const count = shoreSegments(s),
       rows = count / 3
     for (let j = 0; j <= rows + 1; j++) {
       const r = Math.min(1, j / rows)
@@ -21,13 +24,8 @@ function terrain() {
       for (let k = 0; k < count; k++) {
         const a = (k * Math.PI * 2) / count
         const { x, y, z } = surface(s, a, r)
-        const ridge =
-          s.h > 100
-            ? Math.pow(Math.abs(Math.sin(x * 0.027 + Math.sin(z * 0.035) * 1.45)), 1.7) * 0.095 +
-              0.039 * Math.sin(x * 0.13 + z * 0.07)
-            : 0
-        pos.push(x, j > rows ? -2 : y + (1 - r) * s.h * (ridge + (rng() - 0.5) * 0.057), z)
-        uv.push(x / 91, z / 91)
+        pos.push(x, j > rows ? -2 : y, z)
+        uv.push((x + y * 0.59) / 172, (z + y * 0.55) / 172)
         const c =
           j >= rows
             ? new THREE.Color('#998674')
@@ -63,14 +61,51 @@ function terrain() {
 
 export function Mountains() {
   const geo = useMemo(terrain, [])
-  const brush = useMemo(undergrowth, [])
-  useEffect(() => () => brush.dispose(), [brush])
+  const brush = useLoader(THREE.TextureLoader, woodland)
+  brush.colorSpace = THREE.SRGBColorSpace
+  brush.wrapS = brush.wrapT = THREE.RepeatWrapping
+  brush.anisotropy = 4
+  const [, cliff] = useRockMaps()
+  const terrainMaterial = useMemo(() => {
+    const m = new THREE.MeshLambertMaterial({ map: brush, vertexColors: true })
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.cliff = { value: cliff }
+      shader.vertexShader =
+        'varying vec3 ground; varying vec3 upSlope;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n ground=position; upSlope=normal;',
+        )
+      shader.fragmentShader =
+        'uniform sampler2D cliff; varying vec3 ground; varying vec3 upSlope;\n' +
+        shader.fragmentShader.replace('#include <map_fragment>', '').replace(
+          '#include <color_fragment>',
+          `
+        #include <color_fragment>
+        vec3 n=normalize(upSlope);
+        vec2 st=vec2(ground.x+ground.z*.77,ground.y+.24*ground.z-.12*ground.x);
+        float coarse=texture2D(cliff,st*.011).g;
+        float grain=texture2D(cliff,st*.039+coarse*.05).g;
+        vec3 forest=texture2D(map,vMapUv+vec2(.029,.017)*coarse).rgb;
+        vec3 grove=texture2D(map,ground.xz*.00217+vec2(.3,.2)).rgb;
+        float scree=smoothstep(.31,.79,1.-n.y+.72*(coarse-.28)+.09*smoothstep(60.,210.,ground.y));
+        scree*=smoothstep(.06,.23,coarse+.085*grain)+.06;
+        scree=min(scree,.78);
+        float shade=clamp(1.7*coarse+grain*1.69-.12,.15,1.79);
+        vec3 forestColor=forest*vec3(1.07,.93,1.36)*(.68+1.65*grove.g);
+        vec3 meadow=mix(diffuseColor.rgb*.57,forestColor,.79);
+        vec3 stone=vec3(.242,.238,.213)*shade;
+        diffuseColor.rgb=mix(mix(diffuseColor.rgb*.76,meadow,smoothstep(.63,3.35,ground.y)),stone,scree);
+      `,
+        )
+    }
+    return m
+  }, [cliff, brush])
+  useEffect(() => () => terrainMaterial.dispose(), [terrainMaterial])
   return (
     <>
       <AlpineBasin />
-      <mesh geometry={geo} castShadow receiveShadow>
-        <meshLambertMaterial map={brush} vertexColors />
-      </mesh>
+      <mesh geometry={geo} material={terrainMaterial} castShadow receiveShadow />
     </>
   )
 }

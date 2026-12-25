@@ -11,9 +11,17 @@ import { swell, updateSwell } from './motion'
 export function GameControls() {
   const vessel = useRef<Group>(null!)
   useEffect(() => {
-    useSession.setState({ loaded: true })
-    const destination = sights.find((p) => location.hash === '#' + p.id)
-    if (destination) useSession.getState().visit(destination)
+    // Follow a shared link once, or when the address actually changes.
+    // Remounts after a suspended asset resolves must not move the boat.
+    function followLink() {
+      const destination = sights.find((p) => location.hash === '#' + p.id)
+      if (destination) useSession.getState().visit(destination)
+    }
+    if (!useSession.getState().loaded) {
+      useSession.setState({ loaded: true })
+      followLink()
+    }
+    window.addEventListener('hashchange', followLink)
     function down(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const game = useSession.getState()
@@ -53,6 +61,7 @@ export function GameControls() {
     window.addEventListener('blur', blur)
     document.addEventListener('visibilitychange', hidden)
     return () => {
+      window.removeEventListener('hashchange', followLink)
       keys.clear()
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)

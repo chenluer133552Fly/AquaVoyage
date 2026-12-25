@@ -1,4 +1,4 @@
-import { bridge, obstacles } from './sights.ts'
+import { bridge, obstacles, sights } from './sights.ts'
 export { bridge }
 export function random(seed: number) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -56,7 +56,7 @@ export const marks = [
   [-145, 49],
   [-318, 79],
   [-329, 207],
-  [-186, 175],
+  [-148, 161],
   [-77, 285],
   [516, 288],
   [505, 249],
@@ -97,13 +97,69 @@ export function navigable(x: number, z: number) {
   return true
 }
 
+// The garden stair and waterfall need excavated ground. Use local coordinates
+// so moving a landmark also moves its grading and keeps the hillside aligned.
+const cuts = sights
+  .filter((s) => s.id === 'carlotta' || s.id === 'nesso')
+  .map((s) => ({
+    ...s,
+    cos: Math.cos(s.yaw),
+    sin: Math.sin(s.yaw),
+  }))
 export function surface(s: Shore, angle: number, r: number) {
   const x = s.x + Math.cos(angle) * r * s.rx
   const z = s.z + Math.sin(angle) * r * s.rz
   const n =
     Math.sin(x * 0.076 + Math.sin(z * 0.095)) * Math.cos(z * 0.064) * 0.1 +
     Math.sin(x * 0.021 + z * 0.023) * 0.19 +
-    Math.sin(angle * 5) * 0.085
-  const y = 1.25 + s.h * Math.pow(1 - r * r, 2.2) * (1 + n * (0.4 + r))
+    Math.sin(angle * 5) * 0.085 * r
+  // A steep eastern escarpment, a lower western valley and a wooded southern
+  // pass give each channel its own horizon. Keep the navigable contour fixed.
+  const massif = s.h > 100
+  const spur =
+    Math.sin(x * 0.019 + z * 0.011 + Math.cos(z * 0.032)) * 0.51 + Math.sin(z * 0.024 - x * 0.007) * 0.49
+  const profile = massif ? (s.x > 400 ? 1.3 : 1.72) : 2.2
+  const edge = massif ? 0.58 + 0.51 * Math.sin(x * 0.111 + z * 0.078) : 0.79
+  let y = edge + s.h * Math.pow(1 - r * r, profile) * (1 + n * (0.37 + r) + (massif ? 0.24 * spur : 0))
+  if (massif)
+    for (const cut of cuts) {
+      const dx = x - cut.x,
+        dz = z - cut.z
+      if (Math.abs(dx) > 112 || Math.abs(dz) > 112) continue
+      const u = dx * cut.cos - dz * cut.sin,
+        v = dx * cut.sin + dz * cut.cos
+      const garden = cut.id === 'carlotta'
+      const span = garden ? 61 : 29
+      const back = garden ? 50 : 19
+      const t = Math.max(0, Math.min(1, Math.max(Math.abs(u) - span, -v - back, v - 31) / 28))
+      y = Math.min(y, (garden ? 1.62 : -4.5) + t * t * 100)
+    }
   return { x, z, y }
+}
+
+export const shoreSegments = (s: Shore) => (s.h > 100 ? 144 : 84)
+
+// Sample the actual triangles from Mountains, including the diagonal across
+// a cell. Evaluating the continuous height field alone left trees in midair
+// on sharp crests. This path is used only when laying out the scenery.
+export function groundPoint(s: Shore, angle: number, r: number) {
+  const count = shoreSegments(s),
+    rows = count / 3,
+    delta = (2 * Math.PI) / count
+  const a0 = Math.floor(angle / delta),
+    row = Math.min(rows - 1, Math.floor(r * rows))
+  const u = angle / delta - a0,
+    v = r * rows - row
+  const p = surface(s, a0 * delta, row / rows)
+  const q = surface(s, (a0 + 1) * delta, (row + 1) / rows)
+  const corner =
+    u < v ? surface(s, a0 * delta, (row + 1) / rows) : surface(s, (a0 + 1) * delta, row / rows)
+  const i = 1 - Math.max(u, v),
+    j = Math.min(u, v),
+    k = Math.abs(u - v)
+  return {
+    x: i * p.x + j * q.x + k * corner.x,
+    y: i * p.y + j * q.y + k * corner.y,
+    z: i * p.z + j * q.z + k * corner.z,
+  }
 }

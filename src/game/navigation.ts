@@ -73,5 +73,9 @@ export function vicinity(boat: Point & { heading: number }, goal?: Sight) {
   let near = sights[0]
   for (const site of sights) if (score(site) < score(near)) near = site
   const range = distance(boat, near)
-  return { site: near, range, close: range < 103 || distance(boat, near.view) < 32 }
+  // The castle viewpoint lies beside the Bellagio fairway. Sailing past it
+  // with the castle abeam should not interrupt a different tour.
+  const atView = distance(boat, near.view) < 32 && Math.cos(direction(boat, near) - boat.heading) > 0.45
+  const guided = goal === near && range < (near.id === 'vezio' ? 290 : 134)
+  return { site: near, range, close: range < 103 || atView || guided }
 }

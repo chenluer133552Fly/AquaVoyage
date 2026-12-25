@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync, existsSync } from 'node:fs'
 import { advance, freshVoyage, cruiseSpeed } from '../src/game/simulation.ts'
 import { shores, lanes, navigable } from '../src/game/world.ts'
 import { sights, bridge, direction, quays } from '../src/game/sights.ts'
 import { course, clearLine, vicinity } from '../src/game/navigation.ts'
-import { tour, togglePilot, scenicLook, helmError } from '../src/game/itinerary.ts'
-import { departure } from '../src/game/world.ts'
+import { tour, routes, togglePilot, scenicLook, helmError } from '../src/game/itinerary.ts'
+import { departure, groundPoint, shoreSegments, surface } from '../src/game/world.ts'
 const openLake = () => ({ ...freshVoyage(), x: 0, z: 0, heading: 0, leg: 0 })
 
 function run(v, fps, seconds, ...inputs) {
@@ -177,6 +178,103 @@ test('the helm cannot pull a distant boat back to the tour', () => {
   togglePilot(v)
   run(v, 60, 3)
   assert.ok(!v.pilot && v.distance === 0 && v.leg === 0)
+})
+
+test('east cruise reaches the gardens, castle and harbour and sails through the central arch', () => {
+  const noKeys = new Set()
+  const visited = new Set()
+  for (const fps of [1, 10, 60]) {
+    const v = { ...freshVoyage(), route: 'east' }
+    togglePilot(v)
+    let crossed = false
+    for (let i = 0; i < 185 * fps && v.pilot; i++) {
+      const { x, z, distance } = v
+      advance(v, noKeys, 1 / fps)
+      assert.equal(v.contact, 0)
+      assert.ok(Math.hypot(v.x - x, v.z - z) <= 20 / fps)
+      assert.ok(v.distance >= distance)
+      if (x < bridge.x && v.x >= bridge.x) {
+        crossed = true
+        assert.ok(Math.abs(v.z - bridge.z) < 1, 'hold centreline')
+      }
+      const site = routes.east[v.leg]?.look
+      if (site) {
+        const info = vicinity(v, site)
+        if (info.close && info.site === site) visited.add(site.id)
+      }
+    }
+    assert.ok(crossed)
+    assert.equal(v.pilot, false)
+    assert.equal(v.speed, 0)
+    assert.equal(v.leg, routes.east.length)
+    assert.ok(Math.abs(helmError(v)) < 0.06)
+    assert.ok(v.distance > 1850 && v.distance < 1870)
+    assert.deepEqual([...visited], ['carlotta', 'vezio', 'varenna', 'lecco'])
+    visited.clear()
+  }
+})
+
+test('each marked cruise segment is navigable and together they cover all landmarks', () => {
+  const sites = new Set()
+  for (const route of Object.values(routes)) {
+    for (let i = 1; i < route.length; i++) {
+      assert.ok(clearLine(route[i - 1], route[i]), route[i].name)
+      if (route[i].look) sites.add(route[i].look)
+    }
+  }
+  assert.deepEqual(sites, new Set(sights))
+})
+
+test('castle introductions only interrupt the shipping lane when looking towards Vezio', () => {
+  const site = sights.find((s) => s.id === 'vezio')
+  assert.equal(vicinity({ ...site.view, heading: Math.PI }).close, false)
+  assert.equal(vicinity({ ...site.view, heading: direction(site.view, site) }).close, true)
+})
+
+test('the vegetation sampler follows both triangles of each terrain cell', () => {
+  for (const shore of shores) {
+    const count = shoreSegments(shore)
+    const point = (x, y) => surface(shore, (2 * Math.PI * x) / count, (3 * y) / count)
+    for (let i = 0; i < count; i += 5) {
+      const j = Math.floor(count / 3) - 2
+      const a = point(i, j),
+        b = point(i + 1, j + 1)
+      for (const [u, v, c] of [
+        [0.8, 0.4, point(i + 1, j)],
+        [0.4, 0.8, point(i, j + 1)],
+      ]) {
+        const p = groundPoint(shore, (2 * Math.PI * (i + u)) / count, (3 * (j + v)) / count)
+        for (const k of ['x', 'y', 'z'])
+          assert.ok(Math.abs(p[k] - (0.2 * a[k] + 0.4 * b[k] + 0.4 * c[k])) < 1e-8)
+      }
+    }
+  }
+})
+
+test('the local GLB contains all six building variants and their textures', () => {
+  const base = new URL('../public/como/', import.meta.url)
+  const data = readFileSync(new URL('lakefront.glb', base))
+  assert.equal(data.toString('ascii', 0, 4), 'glTF')
+  assert.equal(data.readUInt32LE(4), 2)
+  assert.equal(data.readUInt32LE(8), data.length)
+  const doc = JSON.parse(data.toString('utf8', 20, 20 + data.readUInt32LE(12)))
+  for (const part of ['Front', 'Far', 'Roof', 'Trim']) {
+    for (let i = 0; i < 6; i++) {
+      const node = doc.nodes.find((n) => n.name === part + i)
+      const attributes = doc.meshes[node.mesh].primitives[0].attributes
+      assert.ok(doc.accessors[attributes.POSITION].count > 0)
+      assert.ok(attributes.COLOR_0 !== undefined)
+    }
+  }
+  assert.equal(doc.images[0].uri, 'facciate.jpg')
+  for (const file of [
+    doc.images[0].uri,
+    'botany.webp',
+    'forest.webp',
+    'cliff_side.jpg',
+    'medieval_wall_02.jpg',
+  ])
+    assert.ok(existsSync(new URL(file, base)), file)
 })
 
 test('manual steering takes over immediately from the assisted helm', () => {
